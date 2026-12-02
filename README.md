@@ -41,7 +41,8 @@ Stack: Next.js 15, Supabase (login and database), Tailwind, Framer Motion. Hoste
 
 1. In Google Sheets, open Entry-Main and choose **File > Download > CSV**. Do the same for Entry-Service.
 2. In Accountax open **Import CSV**, choose "Main entries" or "Service entries", pick the file, check the preview and press Import.
-3. Import each file once. Importing the same file twice creates duplicates.
+3. Before importing, Accountax compares the file with the entries already in the sheet for the same dates. Rows that are already there are skipped, and a yellow note tells you how many. Tick "Import the matching rows anyway" only if they really are separate entries.
+4. Run the duplicate-protection SQL from the chat once in the Supabase SQL Editor. It makes the database itself refuse a row that was already imported, for example after a double click.
 
 CSV columns: Date, Account Name, Customer Name, Amount, Status, Office, Shift, Manager, Group, Remarks. Dates like `31-Oct-2026` and amounts like `$106.87` or `-$159.22` are understood.
 

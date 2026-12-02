@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Papa from "papaparse";
 import { motion } from "framer-motion";
-import { CheckCircle2, FileUp, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileUp, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { fmtDate, fmtMoney, parseAmount, parseDate } from "@/lib/format";
 import { STATUSES, type EntryType } from "@/lib/types";
+import { fingerprint, markExisting, type Marked } from "@/lib/dedupe";
 
 type Row = Record<string, string>;
 type Parsed = { entry_date: string; account_name: string; customer_name: string | null; amount: number; status: string; office: string | null; shift: string | null; manager_name: string | null; grp: string | null; remarks: string | null };
@@ -15,6 +16,22 @@ const pick = (r: Row, keys: string[]) => {
   return "";
 };
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function fetchAll(make: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: { message: string } | null }>) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const out: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await make(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+type Check = { rows: Marked<Parsed>[]; from: string; to: string; inRange: number };
+type Result = { inserted: number; skippedExisting: number; skippedDb: number; noFp: boolean };
+
 export default function ImportClient() {
   const [type, setType] = useState<EntryType>("main");
   const [file, setFile] = useState("");
@@ -22,8 +39,27 @@ export default function ImportClient() {
   const [skipped, setSkipped] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [done, setDone] = useState<number | null>(null);
+  const [done, setDone] = useState<Result | null>(null);
   const [err, setErr] = useState("");
+  const [check, setCheck] = useState<Check | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [force, setForce] = useState(false);
+
+  // Compare the file with what the sheet already holds for the same dates.
+  useEffect(() => {
+    if (!rows.length) { setCheck(null); return; }
+    let live = true;
+    setChecking(true); setCheck(null); setForce(false);
+    const dates = rows.map((r) => r.entry_date).sort();
+    const from = dates[0], to = dates[dates.length - 1];
+    const sb = createClient();
+    fetchAll((a, b) => sb.from("entries").select("entry_date,account_name,customer_name,amount,status,office,shift")
+      .eq("entry_type", type).gte("entry_date", from).lte("entry_date", to).order("id").range(a, b))
+      .then((existing) => { if (live) setCheck({ rows: markExisting(rows, existing), from, to, inRange: existing.length }); })
+      .catch((e) => { if (live) setErr(`Could not check for duplicates: ${e.message}`); })
+      .finally(() => { if (live) setChecking(false); });
+    return () => { live = false; };
+  }, [rows, type]);
 
   function onFile(f: File | undefined) {
     if (!f) return;
@@ -59,33 +95,50 @@ export default function ImportClient() {
   }
 
   async function run() {
+    if (!check) return;
     setBusy(true); setErr(""); setProgress(0);
     const sb = createClient();
-    const offices = Array.from(new Set(rows.map((r) => r.office).filter(Boolean))) as string[];
-    const shifts = Array.from(new Set(rows.map((r) => r.shift).filter(Boolean))) as string[];
+    const todo = check.rows.filter((r) => force || !r.existing);
+    const offices = Array.from(new Set(todo.map((r) => r.office).filter(Boolean))) as string[];
+    const shifts = Array.from(new Set(todo.map((r) => r.shift).filter(Boolean))) as string[];
     if (offices.length) await sb.from(type === "service" ? "service_offices" : "offices").upsert(offices.map((name) => ({ name })), { onConflict: "name", ignoreDuplicates: true });
     if (shifts.length) await sb.from("shifts").upsert(shifts.map((name) => ({ name })), { onConflict: "name", ignoreDuplicates: true });
-    const accounts = Array.from(new Set(rows.map((r) => r.account_name)));
-    const groups = Array.from(new Set(rows.map((r) => r.grp).filter(Boolean))) as string[];
+    const accounts = Array.from(new Set(todo.map((r) => r.account_name)));
+    const groups = Array.from(new Set(todo.map((r) => r.grp).filter(Boolean))) as string[];
     if (accounts.length) await sb.from("accounts").upsert(accounts.map((name) => ({ name })), { onConflict: "name", ignoreDuplicates: true });
     if (groups.length) await sb.from("groups").upsert(groups.map((name) => ({ name })), { onConflict: "name", ignoreDuplicates: true });
+    // Rows forced in on purpose get no fingerprint, so the database does not reject them.
+    const payload = await Promise.all(todo.map(async ({ key, copy, existing, ...r }) => ({
+      ...r, entry_type: type, import_fp: existing ? null : await fingerprint(type, key, copy),
+    })));
     const BATCH = 500;
-    for (let i = 0; i < rows.length; i += BATCH) {
-      const chunk = rows.slice(i, i + BATCH).map((r) => ({ ...r, entry_type: type }));
-      const { error } = await sb.from("entries").insert(chunk);
-      if (error) { setErr(`Stopped after ${i} rows: ${error.message}`); setBusy(false); return; }
-      setProgress(Math.min(rows.length, i + BATCH));
+    let inserted = 0, noFp = false;
+    for (let i = 0; i < payload.length; i += BATCH) {
+      const chunk = payload.slice(i, i + BATCH);
+      let { data, error } = await sb.from("entries")
+        .upsert(chunk, { onConflict: "import_fp", ignoreDuplicates: true }).select("id");
+      if (error && /import_fp/.test(error.message)) {
+        // Database update not run yet: fall back to a plain insert (the check above still applies).
+        noFp = true;
+        ({ data, error } = await sb.from("entries").insert(chunk.map(({ import_fp: _fp, ...r }) => r)).select("id"));
+      }
+      if (error) { setErr(`Stopped after ${inserted} rows: ${error.message}`); setBusy(false); return; }
+      inserted += data?.length ?? 0;
+      setProgress(Math.min(payload.length, i + BATCH));
     }
-    setDone(rows.length); setRows([]); setBusy(false);
+    setDone({ inserted, skippedExisting: check.rows.length - todo.length, skippedDb: todo.length - inserted, noFp });
+    setRows([]); setBusy(false);
   }
 
   const total = rows.reduce((s, r) => s + r.amount, 0);
+  const dupes = check?.rows.filter((r) => r.existing) ?? [];
+  const toImport = force ? rows.length : rows.length - dupes.length;
 
   return (
     <div className="w-full">
       <h1 className="font-display text-3xl font-bold tracking-tight">Import CSV</h1>
       <p className="mt-1 max-w-2xl text-sm text-ink/60">
-        Upload this month's entries once. Columns: Date, Account Name, Customer Name, Amount, Status, Office, Shift, Manager, Group, Remarks. Rows without a date or amount, like section titles, are skipped.
+        Upload this month's entries. Rows already in the sheet are skipped automatically. Columns: Date, Account Name, Customer Name, Amount, Status, Office, Shift, Manager, Group, Remarks. Rows without a date or amount, like section titles, are skipped.
       </p>
 
       <div className="card mt-6 p-5">
@@ -114,13 +167,36 @@ export default function ImportClient() {
                 ))}</tbody>
               </table>
             </div>
-            <p className="mt-2 text-xs text-ink/55">Showing the first 8 rows. Check them before importing, because importing twice creates duplicates.</p>
-            <button className="btn-primary mt-4" onClick={run} disabled={busy}>
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />} Import {rows.length.toLocaleString()} rows
+            <p className="mt-2 text-xs text-ink/55">Showing the first 8 rows. Rows already in the sheet are found and skipped before importing.</p>
+
+            {checking && <p className="mt-4 flex items-center gap-2 text-sm text-ink/60"><Loader2 className="h-4 w-4 animate-spin" /> Checking for rows already in the sheet…</p>}
+            {check && check.inRange > 0 && (
+              <div role="status" className="mt-4 rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-sm">
+                <p className="flex items-start gap-2 font-semibold">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
+                  <span>
+                    The {type === "service" ? "service" : "main"} sheet already has {check.inRange.toLocaleString()} entries between {fmtDate(check.from)} and {fmtDate(check.to)}.
+                    {dupes.length > 0
+                      ? ` ${dupes.length.toLocaleString()} of the rows in this file (${fmtMoney(dupes.reduce((s, r) => s + r.amount, 0))}) are already there and will be skipped.`
+                      : " None of the rows in this file match them, so all rows will be added."}
+                  </span>
+                </p>
+                {dupes.length > 0 && (
+                  <label className="mt-2 flex items-center gap-2 pl-6 text-xs text-ink/70">
+                    <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
+                    Import the matching rows anyway (only if they really are separate entries)
+                  </label>
+                )}
+              </div>
+            )}
+
+            <button className="btn-primary mt-4" onClick={run} disabled={busy || checking || !check || toImport === 0}>
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              {check && toImport === 0 ? "Nothing new to import" : `Import ${toImport.toLocaleString()} rows`}
             </button>
             {busy && (
               <div className="mt-3 h-2 w-full max-w-md overflow-hidden rounded-full bg-rule">
-                <motion.div className="h-full bg-brand" animate={{ width: `${(progress / rows.length) * 100}%` }} />
+                <motion.div className="h-full bg-brand" animate={{ width: `${(progress / Math.max(1, toImport)) * 100}%` }} />
               </div>
             )}
           </motion.div>
@@ -135,8 +211,12 @@ export default function ImportClient() {
         {err && <p role="alert" className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{err}</p>}
         {done !== null && (
           <motion.p initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="mt-5 flex items-center gap-2 rounded-lg bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-dark">
-            <CheckCircle2 className="h-4 w-4" /> Imported {done.toLocaleString()} rows. Open the entry sheet to check them.
+            <CheckCircle2 className="h-4 w-4" /> Imported {done.inserted.toLocaleString()} rows.
+            {done.skippedExisting + done.skippedDb > 0 && ` Skipped ${(done.skippedExisting + done.skippedDb).toLocaleString()} already in the sheet.`} Open the entry sheet to check them.
           </motion.p>
+        )}
+        {done?.noFp && (
+          <p className="mt-2 text-xs text-ink/55">Tip: run the duplicate-protection SQL in Supabase to also block duplicates at the database level.</p>
         )}
       </div>
     </div>
