@@ -1,13 +1,15 @@
 # Accountax
 
-Entry sheet, CSV import and team management. Closings and summaries come in the next phase, built from the entry sheet.
+Entry sheet (Main and Service), shift closing, summaries, services with a partner portal, editable lists, CSV import and team management. Closings and summaries are all worked out from the entry sheet.
 
 Stack: Next.js 15, Supabase (login and database), Tailwind, Framer Motion. Hosted on Vercel. Nothing runs on your computer.
 
 ## 1. Set up Supabase (10 minutes)
 
 1. Create a project at supabase.com and wait for it to finish starting.
-2. Open **SQL Editor > New query**, paste the SQL blocks Claude gives you in the chat, and press **Run**. Database changes are never part of the zip.
+2. Open **SQL Editor > New query**, paste the whole of [`supabase/schema.sql`](supabase/schema.sql) and press **Run**. Then open a new query, paste the whole of [`supabase/schema-part-2.sql`](supabase/schema-part-2.sql) and press **Run**. Together they create every table, permission rule, database function and the private `screenshots` storage bucket the app uses.
+
+   Part 2 was rebuilt from the app's code because the original was only ever pasted from a chat. Lines marked `GUESS:` in it are choices the code doesn't pin down. Don't run it on a database that is already in use until it has been compared with what is there.
 3. Open **Authentication > Users > Add user > Create new user**. Enter your email and a password, and tick **Auto confirm user**.
 4. Make yourself admin. In the SQL Editor run (use your email):
 
@@ -46,6 +48,9 @@ CSV columns: Date, Account Name, Customer Name, Amount, Status, Office, Shift, M
 ## Who can do what
 
 - **Admin:** sees and edits everything, imports CSV, creates and removes managers.
-- **Manager:** sees all entries, adds entries, and edits or deletes only their own.
+- **Manager:** sees all entries, adds entries, and edits or deletes only their own. Saves shift closings, adds and hides list items, and marks service screenshots as entered or rejected.
+- **Service:** an outside service partner. Signs in at the same address and lands on the portal, where they see only their own figures and Service-sheet entries, send deposit screenshots, and request commission withdrawals up to what is available. Created by the admin on the Team page and linked to a service on the Services page.
 
-Dropdown values: statuses are in `lib/types.ts`. Offices and shifts are the `offices` and `shifts` tables in Supabase (Table Editor), and new ones are added automatically by CSV import.
+Only the admin deletes list items, edits services, and approves or pays withdrawals.
+
+Dropdown values: statuses are in `lib/types.ts`. Accounts, main offices, service offices, shifts and groups are managed on the **Lists** page, and new ones are added automatically by CSV import.
