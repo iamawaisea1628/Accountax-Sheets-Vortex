@@ -137,7 +137,7 @@ export default function ServicesClient({ profile, offices }: { profile: Profile;
                     </tr>
                   )}
                   {stats.map((s) => (
-                    <tr key={s.service_id} className="hover:bg-brand-soft/40">
+                    <tr key={s.service_id} className="transition-colors hover:bg-[#f2f8f4]">
                       <td className="td font-semibold">{s.name}</td><td className="td">{s.office}</td><td className="td">{ruleText(s.commission_type, Number(s.commission_value))}</td>
                       <td className="td tnum text-right">{fmtMoney(Number(s.deposits))}</td><td className="td tnum text-right">{fmtMoney(Number(s.redeems))}</td>
                       <td className="td tnum text-right">{fmtMoney(Number(s.commission))}</td><td className="td tnum text-right">{fmtMoney(Number(s.withdrawn))}</td>

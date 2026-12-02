@@ -118,9 +118,9 @@ export default function PortalClient({ profile }: { profile: Profile }) {
       <h1 className="font-display text-3xl font-bold tracking-tight">{stat?.name ?? "Your service"}</h1>
       <p className="mt-1 text-sm text-ink/60">{stat ? `Your commission: ${ruleText(stat.commission_type, stat.commission_value)}. ` : ""}Figures update as the team enters your payments.</p>
 
-      <div className="card mt-6 grid grid-cols-2 divide-rule sm:grid-cols-3 lg:grid-cols-5 lg:divide-x">
+      <div className="card mt-6 grid grid-cols-2 divide-rule overflow-hidden sm:grid-cols-3 lg:grid-cols-5 lg:divide-x">
         {figures.map(([l, v, c]) => (
-          <div key={l} className="p-4">
+          <div key={l} className={`p-4 ${c ? "bg-[#eef6f1]" : ""}`}>
             <div className="text-xs font-semibold text-ink/55">{l}</div>
             <div className={`tnum mt-1 font-display text-2xl font-bold ${c ?? ""}`}>{v === undefined ? "–" : fmtMoney(Number(v))}</div>
           </div>
@@ -208,7 +208,7 @@ export default function PortalClient({ profile }: { profile: Profile }) {
               <thead><tr>{["Date", "Customer", "Amount", "Status", "Shift", "Remarks"].map((h) => <th key={h} className={`th ${h === "Amount" ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id} className="hover:bg-brand-soft/40">
+                  <tr key={r.id} className="transition-colors hover:bg-[#f2f8f4]">
                     <td className="td tnum">{fmtDate(r.entry_date)}</td><td className="td">{r.customer_name}</td>
                     <td className={`td tnum text-right font-semibold ${r.status === "Deposit" ? "text-brand-dark" : r.status === "Redeem" ? "text-danger" : ""}`}>{fmtMoney(Number(r.amount))}</td>
                     <td className="td">{r.status}</td><td className="td">{r.shift}</td><td className="td max-w-[260px] truncate">{r.remarks}</td>

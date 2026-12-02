@@ -162,7 +162,7 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
               {calc.map((r) => {
                 const bad = r.diff !== null && Math.abs(r.diff) > 0.005;
                 return (
-                  <tr key={r.account} className="hover:bg-brand-soft/40">
+                  <tr key={r.account} className={`transition-colors hover:bg-[#f2f8f4] ${bad ? "bg-danger/[.04]" : ""}`}>
                     <td className="td sticky left-0 bg-white font-semibold">{r.account}{r.saved && <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-dark">saved</span>}{r.carried && <span className="ml-2 rounded-full bg-ink/10 px-2 py-0.5 text-[11px] font-semibold text-ink/60">carried over</span>}</td>
                     <td className="td tnum text-right">{r.net === null ? <span className="text-ink/25">–</span> : fmtMoney(r.net)}</td>
                     <td className="td tnum text-right">{fmtMoney(r.prev)}</td>
