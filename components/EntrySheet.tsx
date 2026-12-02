@@ -153,17 +153,17 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
           <h1 className="font-display text-3xl font-bold tracking-tight">Entry sheet</h1>
           <p className="mt-1 text-sm text-ink/60">Every summary and closing is built from these rows.</p>
         </div>
-        <div className="relative flex rounded-lg bg-[#dfe8e2] p-1">
+        <div className="seg" role="group" aria-label="Sheet">
           {(["main", "service"] as EntryType[]).map((t) => (
-            <button key={t} onClick={() => switchType(t)} className="relative rounded-md px-5 py-1.5 text-sm font-semibold capitalize">
-              {type === t && <motion.span layoutId="type-pill" className="absolute inset-0 rounded-md bg-gradient-to-r from-[#1ccb98] to-[#0b7f68] shadow-md shadow-brand/30" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
-              <span className={`relative ${type === t ? "text-white" : "text-ink/55"}`}>{t}</span>
+            <button key={t} onClick={() => switchType(t)} aria-pressed={type === t} className={`seg-btn px-5 capitalize ${type === t ? "!text-ink" : ""}`}>
+              {type === t && <motion.span layoutId="type-pill" className="seg-on" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+              <span className="relative">{t}</span>
             </button>
           ))}
         </div>
       </div>
 
-      <form ref={formRef} onSubmit={save} className={`card mt-6 p-4 transition ${editing ? "ring-2 ring-gold/60" : ""}`}>
+      <form ref={formRef} onSubmit={save} className={`card mt-6 p-4 transition-shadow sm:p-5 ${editing ? "border-gold/70 ring-[3px] ring-gold/25" : ""}`}>
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <span className={`rounded-full px-3 py-1 text-xs font-bold ${type === "main" ? "bg-brand-soft text-brand-dark" : "bg-gold/20 text-[#8a5f0a]"}`}>{type === "main" ? "Main sheet" : "Service sheet"}</span>
           <span className="text-ink/55">New entries are saved to the {type === "main" ? "Main" : "Service"} sheet.</span>
@@ -213,7 +213,7 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
       </form>
 
       <div className="card mt-6 overflow-hidden">
-        <div className="flex flex-wrap items-end gap-3 border-b border-rule p-4">
+        <div className="flex flex-wrap items-end gap-3 border-b border-rule bg-[#fafcfa] p-4">
           <div><label className="lbl">From</label><input type="date" className="field" value={f.from} onChange={(e) => setFilter({ from: e.target.value })} /></div>
           <div><label className="lbl">To</label><input type="date" className="field" value={f.to} onChange={(e) => setFilter({ to: e.target.value })} /></div>
           <div><label className="lbl">Status</label><select className="field" value={f.status} onChange={(e) => setFilter({ status: e.target.value })}><option value="">All</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></div>
@@ -230,7 +230,7 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
             </tr></thead>
             <tbody className={loading ? "opacity-50 transition" : "transition"}>
               {rows.map((r) => (
-                <tr key={r.id} className={`hover:bg-brand-soft/40 ${r.id === newId ? "row-new" : ""} ${editing === r.id ? "bg-gold/10" : ""}`}>
+                <tr key={r.id} className={`transition-colors hover:bg-[#f2f8f4] ${r.id === newId ? "row-new" : ""} ${editing === r.id ? "bg-gold/10" : ""}`}>
                   <td className="td tnum">{fmtDate(r.entry_date)}</td>
                   <td className="td font-semibold">{r.account_name}</td>
                   <td className="td">{r.customer_name}</td>
@@ -244,8 +244,8 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
                   <td className="td text-right">
                     {canEdit(r) && (
                       <span className="inline-flex gap-1">
-                        <button aria-label="Edit entry" onClick={() => startEdit(r)} className="rounded-md p-1.5 text-ink/50 transition hover:bg-white hover:text-brand-dark"><Pencil className="h-4 w-4" /></button>
-                        <button aria-label="Delete entry" onClick={() => remove(r)} className="rounded-md p-1.5 text-ink/50 transition hover:bg-white hover:text-danger"><Trash2 className="h-4 w-4" /></button>
+                        <button aria-label="Edit entry" onClick={() => startEdit(r)} className="rounded-md p-1 text-ink/45 transition-colors hover:bg-brand-soft hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"><Pencil className="h-4 w-4" /></button>
+                        <button aria-label="Delete entry" onClick={() => remove(r)} className="rounded-md p-1 text-ink/45 transition-colors hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40"><Trash2 className="h-4 w-4" /></button>
                       </span>
                     )}
                   </td>

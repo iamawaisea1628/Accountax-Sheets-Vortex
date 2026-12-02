@@ -88,7 +88,7 @@ export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
               <thead><tr><th className="th sticky top-0">Name</th><th className="th sticky top-0">Status</th><th className="th sticky top-0" /></tr></thead>
               <tbody>
                 {shown.map((i) => (
-                  <tr key={i.id} className="hover:bg-brand-soft/40">
+                  <tr key={i.id} className="transition-colors hover:bg-[#f2f8f4]">
                     <td className={`td font-semibold ${i.active ? "" : "text-ink/40 line-through"}`}>{i.name}</td>
                     <td className="td"><span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${i.active ? "bg-brand-soft text-brand-dark" : "bg-ink/10 text-ink/60"}`}>{i.active ? "Showing" : "Hidden"}</span></td>
                     <td className="td text-right">
