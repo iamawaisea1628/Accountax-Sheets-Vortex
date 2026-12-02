@@ -216,7 +216,7 @@ export default function ImportClient() {
           </motion.p>
         )}
         {done?.noFp && (
-          <p className="mt-2 text-xs text-ink/55">Tip: run supabase/import-dedupe.sql in Supabase to also block duplicates at the database level.</p>
+          <p className="mt-2 text-xs text-ink/55">Tip: run the duplicate-protection SQL in Supabase to also block duplicates at the database level.</p>
         )}
       </div>
     </div>
