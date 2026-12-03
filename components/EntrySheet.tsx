@@ -8,7 +8,7 @@ import { currentShift, isPastShift, pkNow } from "@/lib/shift";
 import { STATUSES, type Entry, type EntryType, type Profile } from "@/lib/types";
 import { METHOD_LABEL, type MethodView } from "@/lib/method";
 
-type Props = { profile: Profile; view: MethodView; offices: string[]; shifts: string[]; allOffices: string[]; serviceOffices: string[]; allServiceOffices: string[]; allShifts: string[]; accounts: string[]; groups: string[]; accountTypes: string[]; managers: { id: string; name: string }[] };
+type Props = { profile: Profile; view: MethodView; offices: string[]; shifts: string[]; allOffices: string[]; serviceOffices: string[]; allServiceOffices: string[]; allShifts: string[]; accounts: string[]; groups: string[]; managers: { id: string; name: string }[] };
 const opt = (list: string[], v: string) => (v && !list.includes(v) ? [...list, v] : list);
 const PAGE = 100;
 
@@ -21,7 +21,7 @@ const GREEN = ["Deposit", "Transfer In", "Outdoor In"];
 const RED = ["Redeem", "Withdraw", "Transfer Out", "Ads", "Written Off", "Outdoor Out"];
 const amountColor = (s: string) => (GREEN.includes(s) ? "text-brand-dark" : RED.includes(s) ? "text-danger" : "text-ink");
 
-export default function EntrySheet({ profile, view, offices, shifts, allOffices, serviceOffices, allServiceOffices, allShifts, accounts, groups, accountTypes, managers }: Props) {
+export default function EntrySheet({ profile, view, offices, shifts, allOffices, serviceOffices, allServiceOffices, allShifts, accounts, groups, managers }: Props) {
   const sb = useMemo(() => createClient(), []);
   const isAdmin = profile.role === "admin";
   // The sheet follows the Chime / Stripe switch in the header. "All" (admins) shows both, read only.
@@ -45,7 +45,7 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
   const blank = () => ({
     entry_date: pkNow().date, account_name: "", customer_name: "", amount: "", status: "Deposit",
     office: curOffices[0] ?? "", shift: currentShift(shifts), manager_id: profile.id, manager_name: profile.full_name, grp: "", remarks: "",
-    account_type: accountTypes[0] ?? "", order_number: "",
+    order_number: "",
   });
   const [form, setForm] = useState(blank);
   const [editing, setEditing] = useState<number | null>(null);
@@ -110,7 +110,7 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
       if (same && !window.confirm(`Order number ${order} is already on the Stripe sheet. Save it again anyway?`)) return;
     }
     const payload = {
-      method, account_type: stripe ? form.account_type || null : null, order_number: order || null,
+      method, order_number: order || null,
       entry_date: form.entry_date, entry_type: type, account_name: known,
       customer_name: form.customer_name.trim() || null, amount, status: form.status,
       office: form.office || null, shift: form.shift || null,
@@ -150,7 +150,7 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
     setForm({
       entry_date: r.entry_date, account_name: r.account_name, customer_name: r.customer_name ?? "", amount: String(r.amount),
       status: r.status, office: r.office ?? "", shift: r.shift ?? "", manager_id: r.manager_id ?? "", manager_name: r.manager_name ?? "",
-      grp: r.grp ?? "", remarks: r.remarks ?? "", account_type: r.account_type ?? "", order_number: r.order_number ?? "",
+      grp: r.grp ?? "", remarks: r.remarks ?? "", order_number: r.order_number ?? "",
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -163,12 +163,12 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
   }
 
   const canEdit = (r: Entry) => !all && (isAdmin || r.manager_id === profile.id);
-  // Columns differ per sheet: Stripe has Account Type and Order Number and no Group; All adds Method.
+  // Columns differ per sheet: Stripe has Order Number and no Group; All adds Method.
   const cols: [string, (r: Entry) => React.ReactNode, string?][] = [
     ...(all ? [["Method", (r: Entry) => <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${r.method === "stripe" ? "bg-[#635bff]/10 text-[#4b44c9]" : "bg-brand-soft text-brand-dark"}`}>{METHOD_LABEL[r.method] ?? r.method}</span>] as [string, (r: Entry) => React.ReactNode]] : []),
     ["Date", (r) => fmtDate(r.entry_date), "tnum"],
     ["Account name", (r) => r.account_name, "font-semibold"],
-    ...(!stripe ? [] : [["Account type", (r: Entry) => r.account_type], ["Order number", (r: Entry) => r.order_number, "tnum max-w-[220px] truncate text-xs"]] as [string, (r: Entry) => React.ReactNode, string?][]),
+    ...(!stripe ? [] : [["Order number", (r: Entry) => r.order_number, "tnum max-w-[220px] truncate text-xs"]] as [string, (r: Entry) => React.ReactNode, string?][]),
     ["Customer name", (r) => r.customer_name],
     ["Amount", (r) => fmtMoney(r.amount), "tnum text-right font-semibold"],
     ["Status", (r) => <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${pill[r.status] ?? "bg-gold/15 text-[#8a5f0a]"}`}>{r.status}</span>],
@@ -212,8 +212,6 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-12">
           <div className="2xl:col-span-1"><label className="lbl">Date</label><input type="date" className="field" value={form.entry_date} onChange={(e) => set("entry_date", e.target.value)} /></div>
           <div className="2xl:col-span-2"><label className="lbl">Account name</label><input className="field" list="acct-list" autoComplete="off" value={form.account_name} onChange={(e) => { set("account_name", e.target.value); setAddAcct(""); }} placeholder="Start typing…" /><datalist id="acct-list">{accts.map((a) => <option key={a} value={a} />)}</datalist></div>
-          {stripe && <div className="2xl:col-span-1"><label className="lbl">Account type</label>
-            <select className="field" value={form.account_type} onChange={(e) => set("account_type", e.target.value)}><option value="">—</option>{opt(accountTypes, form.account_type).map((o) => <option key={o}>{o}</option>)}</select></div>}
           {stripe && <div className="2xl:col-span-2"><label className="lbl">Order number</label><input className="field tnum" value={form.order_number} onChange={(e) => set("order_number", e.target.value)} placeholder="pi_… or order ID" /></div>}
           <div className="2xl:col-span-2"><label className="lbl">Customer name</label><input ref={customerRef} className="field" value={form.customer_name} onChange={(e) => set("customer_name", e.target.value)} placeholder="Customer" /></div>
           <div className="2xl:col-span-1"><label className="lbl">Amount</label><input inputMode="decimal" className="field tnum" value={form.amount} onChange={(e) => set("amount", e.target.value)} placeholder="0.00" /></div>
@@ -232,7 +230,7 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
             ) : <input className="field bg-paper" value={profile.full_name} readOnly />}
           </div>
           {!stripe && <div className="2xl:col-span-1"><label className="lbl">Group</label><input className="field" list="grp-list" value={form.grp} onChange={(e) => set("grp", e.target.value)} /><datalist id="grp-list">{groups.map((g) => <option key={g} value={g} />)}</datalist></div>}
-          <div className={`col-span-2 md:col-span-4 xl:col-span-6 ${stripe ? "2xl:col-span-9" : "2xl:col-span-12"}`}><label className="lbl">Remarks</label><input className="field" value={form.remarks} onChange={(e) => set("remarks", e.target.value)} placeholder="Optional note" /></div>
+          <div className={`col-span-2 md:col-span-4 xl:col-span-6 ${stripe ? "2xl:col-span-10" : "2xl:col-span-12"}`}><label className="lbl">Remarks</label><input className="field" value={form.remarks} onChange={(e) => set("remarks", e.target.value)} placeholder="Optional note" /></div>
         </div>
         {err && (
           <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
@@ -240,12 +238,12 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
             {addAcct && <button type="button" onClick={addAndSave} className="btn-ghost !px-3 !py-1 text-ink">Add &quot;{addAcct}&quot; and save</button>}
           </div>
         )}
-        <div className="mt-4 flex gap-2">
+        <div className="mt-4 flex justify-end gap-2">
+          {editing && <button type="button" className="btn-ghost" onClick={cancelEdit}><X className="h-4 w-4" /> Cancel</button>}
           <button className="btn-primary" disabled={saving}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
             {editing ? "Save changes" : "Add entry"}
           </button>
-          {editing && <button type="button" className="btn-ghost" onClick={cancelEdit}><X className="h-4 w-4" /> Cancel</button>}
         </div>
       </form>}
       {all && err && <p role="alert" className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{err}</p>}

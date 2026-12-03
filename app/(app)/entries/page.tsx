@@ -18,13 +18,12 @@ export default async function EntriesPage() {
     return view === "all" ? q : q.eq("method", view);
   };
   const { data: people } = await sb.from("profiles").select("id, full_name").order("full_name");
-  const [{ data: offices }, { data: shifts }, { data: accts }, { data: groups }, { data: sOffices }, { data: types }] = await Promise.all([
+  const [{ data: offices }, { data: shifts }, { data: accts }, { data: groups }, { data: sOffices }] = await Promise.all([
     list("offices", "name, active"),
     list("shifts", "name, active", "id"),
     list("accounts", "name").eq("active", true),
     list("groups", "name").eq("active", true),
     list("service_offices", "name, active"),
-    list("account_types", "name").eq("active", true),
   ]) as unknown as { data: { name: string; active?: boolean }[] | null }[];
   const uniq = (xs: string[]) => Array.from(new Set(xs));
   const managers = me.role === "admin"
@@ -34,7 +33,6 @@ export default async function EntriesPage() {
     <EntrySheet
       key={view}
       view={view}
-      accountTypes={(types ?? []).map((t) => t.name)}
       profile={me}
       offices={(offices ?? []).filter((o) => o.active).map((o) => o.name as string)}
       shifts={(shifts ?? []).filter((x) => x.active).map((x) => x.name as string)}

@@ -12,7 +12,6 @@ const LISTS: Record<string, { label: string; one: string; hint: string; only?: M
   service_offices: { label: "Service offices", one: "service office", hint: "Shown in the Office dropdown on the Service sheet, and used when you link a service on the Services page. Service-sheet entries with the office \"Unconfirmed\" are counted in the Unconfirmed column on Shift closing, so keep that exact name." },
   shifts: { label: "Shifts", one: "shift", hint: "Shown in the Shift dropdown. Shifts are ordered as created, and Shift closing uses that order to find the previous shift." },
   groups: { label: "Groups", one: "group", hint: "Shown as suggestions in the Group field.", only: "chime" },
-  account_types: { label: "Account types", one: "account type", hint: "Shown in the Account Type dropdown on the Stripe sheet, for example Stripe, Venmo, Zelle, Apple Pay, Square.", only: "stripe" },
 };
 
 export default function ListsClient({ isAdmin, methods, start }: { isAdmin: boolean; methods: Method[]; start: Method }) {
