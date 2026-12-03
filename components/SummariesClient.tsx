@@ -184,7 +184,7 @@ export default function SummariesClient({ offices, shifts }: { offices: string[]
           <label className="lbl">Group by</label>
           <div className="seg" role="group" aria-label="Group by">
             {GROUPS.map(([g, l]) => (
-              <button key={g} onClick={() => { setGroup(g); setSort({ k: "key", dir: 1 }); }} aria-pressed={group === g} className={`seg-btn px-3 ${group === g ? "bg-white !text-ink shadow-[0_1px_2px_rgba(14,42,45,.12),0_0_0_1px_rgba(14,42,45,.06)]" : ""}`}>{l}</button>
+              <button key={g} onClick={() => { setGroup(g); setSort({ k: "key", dir: 1 }); }} aria-pressed={group === g} className={`seg-btn px-3 ${group === g ? "bg-gradient-to-r from-[#1ccb98] to-[#0b7f68] !text-white shadow-md shadow-brand/30" : ""}`}>{l}</button>
             ))}
           </div>
         </div>

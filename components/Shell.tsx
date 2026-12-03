@@ -13,7 +13,7 @@ const nav = [
   { href: "/summaries", label: "Summaries", icon: BarChart3, admin: false },
   { href: "/services", label: "Services", icon: Headset, admin: false },
   { href: "/lists", label: "Lists", icon: ListChecks, admin: false },
-  { href: "/import", label: "Import CSV", icon: Upload, admin: true },
+  { href: "/import", label: "Imports", icon: Upload, admin: true },
   { href: "/team", label: "Team", icon: Users, admin: true },
 ];
 // Brand mark: a small ledger block with a double rule, the accounting sign for a closed total
@@ -72,7 +72,7 @@ export function ProfileMenu({ profile, onSignOut }: { profile: Profile; onSignOu
         onClick={() => setOpen((o) => !o)}
         aria-label="Open profile menu"
         aria-expanded={open}
-        className="grid h-9 w-9 place-items-center rounded-full bg-brand text-sm font-bold text-white ring-2 ring-white transition hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/40"
+        className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-[#1ccb98] to-[#0a6c62] text-sm font-bold text-white shadow-md shadow-brand/30 ring-2 ring-white transition hover:ring-brand/40 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/40"
       >
         {initials(profile)}
       </button>
@@ -87,7 +87,7 @@ export function ProfileMenu({ profile, onSignOut }: { profile: Profile; onSignOu
             className="card absolute right-0 z-50 mt-2 w-72 p-4 shadow-[0_12px_32px_-12px_rgba(14,42,45,.28)]"
           >
             <div className="flex items-center gap-3">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand text-base font-bold text-white">{initials(profile)}</span>
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#1ccb98] to-[#0a6c62] text-base font-bold text-white shadow-md shadow-brand/30">{initials(profile)}</span>
               <div className="min-w-0">
                 <div className="truncate font-display text-base font-bold">{profile.full_name || "Unnamed"}</div>
                 <div className="truncate text-sm text-ink/60">{profile.email}</div>
@@ -95,7 +95,7 @@ export function ProfileMenu({ profile, onSignOut }: { profile: Profile; onSignOu
             </div>
             <div className="mt-3 flex items-center justify-between rounded-lg bg-paper px-3 py-2 text-sm">
               <span className="text-ink/60">Role</span>
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${profile.role === "admin" ? "bg-ink text-white" : "bg-brand-soft text-brand-dark"}`}>{profile.role}</span>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${profile.role === "admin" ? "bg-gradient-to-r from-ink to-[#0f7a5c] text-white" : "bg-brand-soft text-brand-dark"}`}>{profile.role}</span>
             </div>
             <button onClick={onSignOut} className="btn-ghost mt-3 w-full hover:!bg-danger/10 hover:!text-danger">
               <LogOut className="h-4 w-4" /> Sign out
