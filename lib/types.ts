@@ -26,11 +26,7 @@ export type Entry = {
   order_number: string | null;
 };
 
-// Edit this list any time to change the Status dropdown.
-export const STATUSES = [
-  "Deposit", "Redeem", "Opening", "Withdraw", "Transfer In", "Transfer Out",
-  "Ads", "Other Transaction", "Written Off", "Outdoor In", "Outdoor Out",
-];
+// Statuses are managed on the Lists page (see lib/status.ts).
 
 export type ServiceStat = {
   service_id: number; name: string; office: string; commission_type: "percent" | "fixed" | "none"; commission_value: number;

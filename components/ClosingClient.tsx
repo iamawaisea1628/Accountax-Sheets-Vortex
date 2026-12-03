@@ -6,6 +6,7 @@ import { addEntry, balanceOf, differenceOf, emptySums, r2, type Sums } from "@/l
 import { fmtMoney, parseAmount } from "@/lib/format";
 import { currentShift, pkNow } from "@/lib/shift";
 import type { Profile } from "@/lib/types";
+import { useStatuses } from "@/lib/useStatuses";
 
 type Row = { account: string; sums: Sums; prev: number; saved: boolean };
 
@@ -40,9 +41,11 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
+  // Each status counts toward the column its "Counts As" names on the Lists page.
+  const { kindOf, ready } = useStatuses("chime");
 
   const load = useCallback(async (keepMessages = false) => {
-    if (!shift) return;
+    if (!shift || !ready) return;
     setLoading(true);
     if (!keepMessages) { setErr(""); setNote(""); }
     try {
@@ -69,7 +72,7 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
       const sums = new Map<string, Sums>();
       for (const e of entries) {
         if (!sums.has(e.account_name)) sums.set(e.account_name, emptySums());
-        addEntry(sums.get(e.account_name)!, e);
+        addEntry(sums.get(e.account_name)!, e, kindOf(e.status, "chime"));
       }
       const savedMap = new Map<string, number>(saved.map((s) => [s.account_name as string, Number(s.closing)]));
       for (const a of savedMap.keys()) if (!sums.has(a)) sums.set(a, emptySums());
@@ -84,7 +87,7 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
       setErr(e instanceof Error ? e.message : "Could not load this shift.");
     }
     setLoading(false);
-  }, [sb, date, shift, shifts]);
+  }, [sb, date, shift, shifts, ready, kindOf]);
   useEffect(() => { load(); }, [load]);
 
   const calc = rows.map((r) => {
