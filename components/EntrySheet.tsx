@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Save, Search, Trash2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { fmtDate, fmtMoney, monthStartISO, parseAmount, todayISO } from "@/lib/format";
+import { currentShift, isPastShift, pkNow } from "@/lib/shift";
 import { STATUSES, type Entry, type EntryType, type Profile } from "@/lib/types";
 
 type Props = { profile: Profile; offices: string[]; shifts: string[]; allOffices: string[]; serviceOffices: string[]; allServiceOffices: string[]; allShifts: string[]; accounts: string[]; groups: string[]; managers: { id: string; name: string }[] };
@@ -37,8 +38,8 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
   const curAll = type === "main" ? allOffices : allServiceOffices;
 
   const blank = () => ({
-    entry_date: todayISO(), account_name: "", customer_name: "", amount: "", status: "Deposit",
-    office: curOffices[0] ?? "", shift: shifts[0] ?? "", manager_id: profile.id, manager_name: profile.full_name, grp: "", remarks: "",
+    entry_date: pkNow().date, account_name: "", customer_name: "", amount: "", status: "Deposit",
+    office: curOffices[0] ?? "", shift: currentShift(shifts), manager_id: profile.id, manager_name: profile.full_name, grp: "", remarks: "",
   });
   const [form, setForm] = useState(blank);
   const [editing, setEditing] = useState<number | null>(null);
@@ -91,6 +92,8 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
     if (!known) { setAddAcct(typed); return setErr(`"${typed}" is not in the Chime accounts list.`); }
     setAddAcct("");
     if (amount === null) return setErr("Enter a valid amount, like 25 or 25.50.");
+    if (!editing && isPastShift(form.entry_date, form.shift)
+      && !window.confirm(`You are adding an entry to a past shift (${fmtDate(form.entry_date)}, ${form.shift || "no shift"}). Do you want to continue?`)) return;
     const payload = {
       entry_date: form.entry_date, entry_type: type, account_name: known,
       customer_name: form.customer_name.trim() || null, amount, status: form.status,
