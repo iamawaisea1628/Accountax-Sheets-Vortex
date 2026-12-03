@@ -40,6 +40,7 @@ export type Submission = {
 export type Withdrawal = {
   id: number; service_id: number; amount: number; details: string | null; status: "pending" | "approved" | "paid" | "rejected";
   staff_note: string | null; handled_name: string | null; handled_at: string | null; created_at: string; services?: { name: string } | null;
+  proof_path?: string | null;
 };
 export const ruleText = (t: string, v: number) =>
   t === "percent" ? `${v}% of deposits` : t === "fixed" ? `$${v} per deposit` : "No commission";

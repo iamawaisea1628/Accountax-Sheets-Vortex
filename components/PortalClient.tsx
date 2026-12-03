@@ -1,11 +1,12 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ImagePlus, Loader2, Send } from "lucide-react";
+import { Loader2, Send } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { fmtDate, fmtMoney, monthStartISO, parseAmount, todayISO } from "@/lib/format";
 import { shrink, signUrls } from "@/lib/image";
 import { ruleText, type Profile, type ServiceStat, type Submission, type Withdrawal } from "@/lib/types";
 import Tabs from "@/components/Tabs";
+import ImagePicker from "@/components/ImagePicker";
 
 type Row = { id: number; entry_date: string; customer_name: string | null; amount: number; status: string; shift: string | null; remarks: string | null };
 
@@ -23,6 +24,7 @@ export default function PortalClient({ profile }: { profile: Profile }) {
   const [subs, setSubs] = useState<Submission[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [wds, setWds] = useState<Withdrawal[]>([]);
+  const [proofUrls, setProofUrls] = useState<Record<string, string>>({});
   const [rows, setRows] = useState<Row[]>([]);
   const [from, setFrom] = useState(monthStartISO());
   const [to, setTo] = useState(todayISO());
@@ -30,7 +32,6 @@ export default function PortalClient({ profile }: { profile: Profile }) {
 
   // screenshot form
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState("");
   const [amount, setAmount] = useState("");
   const [customer, setCustomer] = useState("");
   const [note, setNote] = useState("");
@@ -54,7 +55,9 @@ export default function PortalClient({ profile }: { profile: Profile }) {
   }, [sb]);
   const loadWds = useCallback(async () => {
     const { data } = await sb.from("withdrawals").select("*").order("created_at", { ascending: false }).limit(100);
-    setWds((data ?? []) as Withdrawal[]);
+    const list = (data ?? []) as Withdrawal[];
+    setWds(list);
+    setProofUrls(await signUrls(sb, list.map((w) => w.proof_path).filter((p): p is string => !!p)));
   }, [sb]);
   const loadRows = useCallback(async () => {
     const { data, error } = await sb.rpc("service_entries", { p_from: from || null, p_to: to || null });
@@ -63,12 +66,6 @@ export default function PortalClient({ profile }: { profile: Profile }) {
 
   useEffect(() => { loadStat(); loadSubs(); loadWds(); }, [loadStat, loadSubs, loadWds]);
   useEffect(() => { loadRows(); }, [loadRows]);
-  useEffect(() => {
-    if (!file) { setPreview(""); return; }
-    const u = URL.createObjectURL(file);
-    setPreview(u);
-    return () => URL.revokeObjectURL(u);
-  }, [file]);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -134,10 +131,7 @@ export default function PortalClient({ profile }: { profile: Profile }) {
         <div className="mt-5 grid gap-6 xl:grid-cols-[minmax(320px,440px)_1fr]">
           <form onSubmit={send} className="card h-fit p-5">
             <h2 className="font-display text-lg font-bold">Send a payment screenshot</h2>
-            <label className="mt-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-[#bccbc2] bg-paper px-4 py-6 text-center text-sm text-ink/65 transition hover:border-brand hover:bg-brand-soft/50">
-              {preview ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={preview} alt="Screenshot preview" className="max-h-56 rounded-md" /> : <><ImagePlus className="h-7 w-7 text-brand" />Tap to choose a screenshot</>}
-              <input type="file" accept="image/*" className="hidden" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setSent(""); }} />
-            </label>
+            <div className="mt-4"><ImagePicker file={file} onChange={(f) => { setFile(f); setSent(""); }} /></div>
             <div className="mt-3 grid grid-cols-2 gap-3">
               <div><label className="lbl">Amount</label><input inputMode="decimal" className="field tnum" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></div>
               <div><label className="lbl">Customer name</label><input className="field" value={customer} onChange={(e) => setCustomer(e.target.value)} /></div>
@@ -188,7 +182,13 @@ export default function PortalClient({ profile }: { profile: Profile }) {
             <ul className="divide-y divide-rule">
               {wds.map((w) => (
                 <li key={w.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                  <div className="min-w-0"><div className="tnum text-sm font-semibold">{fmtMoney(Number(w.amount))}</div><div className="truncate text-xs text-ink/55">{when(w.created_at)}{w.staff_note && ` · ${w.staff_note}`}</div></div>
+                  {w.proof_path && proofUrls[w.proof_path] && (
+                    <a href={proofUrls[w.proof_path]} target="_blank" rel="noreferrer" aria-label="View payment proof" className="shrink-0">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={proofUrls[w.proof_path]} alt="" className="h-14 w-14 rounded-md object-cover ring-1 ring-rule transition hover:ring-brand" />
+                    </a>
+                  )}
+                  <div className="min-w-0 flex-1"><div className="tnum text-sm font-semibold">{fmtMoney(Number(w.amount))}</div><div className="truncate text-xs text-ink/55">{when(w.created_at)}{w.staff_note && ` · ${w.staff_note}`}{w.proof_path && " · Payment proof attached"}</div></div>
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${pill[w.status]}`}>{w.status}</span>
                 </li>
               ))}
