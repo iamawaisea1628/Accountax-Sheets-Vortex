@@ -51,10 +51,11 @@ CSV columns: Date, Account Name, Customer Name, Amount, Status, Office, Shift, M
 Accountax keeps two sheets side by side: **Chime** and **Stripe**. The switch in the top bar picks which one every page shows. Admins also get **All**, which shows Chime and Stripe together (read only on the entry sheet, plus a "Method" grouping on Summaries).
 
 - **Team:** when the admin adds a manager, they tick Chime, Stripe or both. The Access chips in the team table change it later. A manager only sees and edits entries of the sheets they were given (the database enforces this too).
-- **Lists:** Chime Lists and Stripe Lists are separate. The same name can exist in both. Stripe also has an Account types list (Stripe, Venmo, Zelle, Apple Pay, Square).
-- **Entry sheet:** Stripe rows have Account Type and Order Number, and no Group. Saving a Stripe order number that is already on the sheet asks first.
+- **Lists:** Chime Lists and Stripe Lists are separate. The same name can exist in both.
+- **Entry sheet:** Stripe rows have an Order Number and no Group (the Account Name is the Stripe account). Saving a Stripe order number that is already on the sheet asks first.
 - **Shift closing:** Chime only. Stripe has no shift closing.
-- **Import:** pick the sheet (Chime or Stripe). Stripe CSV columns: Date, Account Name, Account Type, Order Number, Customer Name, Amount, Status, Shift, Office, Manager, Remarks.
+- **Balances:** Deposit, Redeem and Balance (Deposit − Redeem) per Main office and per Service office, for a month and for one date and shift, like the Balance tab of the sheets.
+- **Import:** pick the sheet (Chime or Stripe). Stripe CSV columns: Date, Account Name, Order Number, Customer Name, Amount, Status, Shift, Office, Manager, Remarks.
 
 The database update for this (the "Stripe SQL") is sent in the chat. Run it once in the Supabase SQL Editor before using this version. Everything already in the app becomes Chime.
 

@@ -10,7 +10,7 @@ import { fingerprint, markExisting, type Marked } from "@/lib/dedupe";
 import { METHOD_LABEL, type Method } from "@/lib/method";
 
 type Row = Record<string, string>;
-type Parsed = { entry_date: string; account_name: string; customer_name: string | null; amount: number; status: string; office: string | null; shift: string | null; manager_name: string | null; grp: string | null; remarks: string | null; account_type: string | null; order_number: string | null };
+type Parsed = { entry_date: string; account_name: string; customer_name: string | null; amount: number; status: string; office: string | null; shift: string | null; manager_name: string | null; grp: string | null; remarks: string | null; order_number: string | null };
 
 const pick = (r: Row, keys: string[]) => {
   for (const k of keys) if (r[k] !== undefined && String(r[k]).trim() !== "") return String(r[k]).trim();
@@ -88,7 +88,7 @@ export default function ImportClient({ methods, start }: { methods: Method[]; st
             entry_date: date, account_name: account, customer_name: pick(r, ["customername", "customer"]) || null, amount, status,
             office: pick(r, ["office"]) || null, shift: pick(r, ["shift"]) || null, manager_name: pick(r, ["manager"]) || null,
             grp: pick(r, ["group", "grp"]) || null, remarks: pick(r, ["remarks", "remark"]) || null,
-            account_type: pick(r, ["accounttype"]) || null, order_number: pick(r, ["ordernumber", "orderno", "orderid", "order"]) || null,
+            order_number: pick(r, ["ordernumber", "orderno", "orderid", "order"]) || null,
           });
         });
         setRows(ok); setSkipped(bad);
@@ -116,7 +116,6 @@ export default function ImportClient({ methods, start }: { methods: Method[]; st
       await addTo("shifts", uniq(todo.map((r) => r.shift)));
       await addTo("accounts", uniq(todo.map((r) => r.account_name)));
       if (method === "chime") await addTo("groups", uniq(todo.map((r) => r.grp)));
-      if (method === "stripe") await addTo("account_types", uniq(todo.map((r) => r.account_type)));
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
       setErr(/method|account_types|constraint matching/i.test(msg) ? "Chime and Stripe lists need a one-time database update. Run the Stripe SQL from the chat in Supabase, then import again." : `Could not update the lists: ${msg}`);
@@ -125,7 +124,7 @@ export default function ImportClient({ methods, start }: { methods: Method[]; st
     // Rows forced in on purpose get no fingerprint, so the database does not reject them.
     const payload = await Promise.all(todo.map(async ({ key, copy, existing, ...r }) => ({
       ...r, method, entry_type: type, grp: method === "stripe" ? null : r.grp,
-      account_type: method === "stripe" ? r.account_type : null, order_number: method === "stripe" ? r.order_number : null,
+      order_number: method === "stripe" ? r.order_number : null,
       // Chime keeps its old fingerprints so earlier imports still count; Stripe gets its own.
       import_fp: existing ? null : await fingerprint(method === "stripe" ? `stripe-${type}` : type, key, copy),
     })));
@@ -156,7 +155,7 @@ export default function ImportClient({ methods, start }: { methods: Method[]; st
     <div className="w-full">
       <h1 className="font-display text-3xl font-bold tracking-tight">Import CSV</h1>
       <p className="mt-1 max-w-2xl text-sm text-ink/60">
-        Upload this month's entries. Rows already in the sheet are skipped automatically. Chime columns: Date, Account Name, Customer Name, Amount, Status, Office, Shift, Manager, Group, Remarks. Stripe columns: Date, Account Name, Account Type, Order Number, Customer Name, Amount, Status, Shift, Office, Manager, Remarks. Rows without a date or amount, like section titles, are skipped.
+        Upload this month's entries. Rows already in the sheet are skipped automatically. Chime columns: Date, Account Name, Customer Name, Amount, Status, Office, Shift, Manager, Group, Remarks. Stripe columns: Date, Account Name, Order Number, Customer Name, Amount, Status, Shift, Office, Manager, Remarks. Rows without a date or amount, like section titles, are skipped.
       </p>
 
       <div className="card mt-6 p-5">

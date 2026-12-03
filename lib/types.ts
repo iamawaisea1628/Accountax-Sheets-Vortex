@@ -20,7 +20,7 @@ export type Entry = {
   manager_name: string | null;
   grp: string | null;
   remarks: string | null;
-  /** Stripe sheet only: Stripe, Venmo, Zelle, Apple Pay, Square… */
+  /** Not used any more (the Stripe Account Name is the account type). */
   account_type: string | null;
   /** Stripe sheet only: the payment's order number, e.g. pi_3Ui… */
   order_number: string | null;
