@@ -204,7 +204,7 @@ export default function PortalClient({ profile }: { profile: Profile }) {
             <div><label className="lbl">To</label><input type="date" className="field" value={to} onChange={(e) => setTo(e.target.value)} /></div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
+            <table data-cards="md" className="w-full border-collapse">
               <thead><tr>{["Date", "Customer", "Amount", "Status", "Shift", "Remarks"].map((h) => <th key={h} className={`th ${h === "Amount" ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r) => (
