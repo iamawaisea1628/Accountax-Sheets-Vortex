@@ -140,9 +140,9 @@ export default function ListsClient({ isAdmin, methods, start }: { isAdmin: bool
             <p className="tnum text-sm text-ink/65">{items.length} Total · {activeCount} Showing in dropdowns · {items.length - activeCount} Hidden{loading && " · Loading…"}</p>
             <div className="relative w-full sm:w-64"><Search className="absolute left-3 top-2.5 h-4 w-4 text-ink/40" /><input className="field pl-9" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           </div>
-          <div className="max-h-[70vh] overflow-auto">
-            <table className="w-full border-collapse">
-              <thead><tr><th className="th sticky top-0">Name</th>{isStatus && <th className="th sticky top-0">Counts As</th>}<th className="th sticky top-0">Showing</th><th className="th sticky top-0" /></tr></thead>
+          <div>
+            <table data-cards="md" className="w-full border-collapse">
+              <thead><tr><th className="th">Name</th>{isStatus && <th className="th">Counts As</th>}<th className="th">Showing</th><th className="th" /></tr></thead>
               <tbody>
                 {shown.map((i) => (
                   <tr key={i.id} className="transition-colors hover:bg-[#f2f8f4]">

@@ -63,7 +63,7 @@ export default function TeamClient({ people, meId, services }: { people: Profile
         </div>
 
         <div className="card overflow-hidden">
-          <table className="w-full border-collapse">
+          <table data-cards="lg" className="w-full border-collapse">
             <thead><tr>{["Name", "Email", "Role", "Access", ""].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
             <tbody>
               {people.map((p, i) => (

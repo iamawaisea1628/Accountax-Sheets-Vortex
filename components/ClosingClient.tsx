@@ -165,7 +165,7 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
 
       <div className="card mt-4 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
+          <table data-cards="2xl" className="w-full border-collapse">
             <thead><tr>
               <th className="th sticky left-0 z-10">Account</th>
               <th className="th text-right">Net</th>

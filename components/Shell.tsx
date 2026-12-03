@@ -7,6 +7,7 @@ import { BarChart3, Scale, ClipboardCheck, Headset, ListChecks, LogOut, Menu, Ta
 import { createClient } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/types";
 import { METHOD_COOKIE, METHOD_LABEL, type MethodView } from "@/lib/method";
+import TableLabels from "@/components/TableLabels";
 
 const nav: { href: string; label: string; icon: typeof Table2; admin: boolean; chime?: boolean }[] = [
   { href: "/entries", label: "Entry sheet", icon: Table2, admin: false },
@@ -124,9 +125,9 @@ export function MethodSwitch({ view, views }: { view: MethodView; views: MethodV
     router.refresh();
   }
   return (
-    <div className="seg" role="group" aria-label="Payment method">
+    <div className="seg !flex-nowrap" role="group" aria-label="Payment method">
       {views.map((v) => (
-        <button key={v} onClick={() => pick(v)} aria-pressed={cur === v} className={`seg-btn px-4 ${cur === v ? "!text-white" : ""}`}>
+        <button key={v} onClick={() => pick(v)} aria-pressed={cur === v} className={`seg-btn !px-2.5 sm:!px-4 ${cur === v ? "!text-white" : ""}`}>
           {cur === v && <motion.span layoutId="method-pill" className="seg-on" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
           <span className="relative">{METHOD_LABEL[v]}</span>
         </button>
@@ -168,7 +169,7 @@ export default function Shell({ profile, view, views, hasChime, children }: { pr
       <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-rule bg-paper/85 px-4 py-2.5 backdrop-blur sm:px-6 lg:pl-[6.5rem] lg:pr-8">
         <div className="flex items-center gap-3 lg:hidden">
           <button aria-label="Open menu" onClick={() => setOpen(true)} className="rounded-lg p-2 transition-colors hover:bg-white"><Menu className="h-5 w-5" /></button>
-          <span className="font-display text-lg font-bold tracking-tight">Accountax</span>
+          <span className="hidden font-display text-lg font-bold tracking-tight min-[400px]:inline">Accountax</span>
         </div>
         <div className="hidden text-sm font-semibold text-ink/50 lg:block">{current?.label}</div>
         <div className="flex items-center gap-3">
@@ -189,7 +190,7 @@ export default function Shell({ profile, view, views, hasChime, children }: { pr
         )}
       </AnimatePresence>
 
-      <main className="w-full px-4 pb-12 pt-6 sm:px-6 lg:pl-[6.5rem] lg:pr-8">{children}</main>
+      <main className="w-full px-4 pb-12 pt-6 sm:px-6 lg:pl-[6.5rem] lg:pr-8">{children}<TableLabels /></main>
     </div>
   );
 }

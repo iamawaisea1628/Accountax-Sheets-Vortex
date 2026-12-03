@@ -169,15 +169,15 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
     ...(all ? [["Method", (r: Entry) => <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${r.method === "stripe" ? "bg-[#635bff]/10 text-[#4b44c9]" : "bg-brand-soft text-brand-dark"}`}>{METHOD_LABEL[r.method] ?? r.method}</span>] as [string, (r: Entry) => React.ReactNode]] : []),
     ["Date", (r) => fmtDate(r.entry_date), "tnum"],
     ["Account name", (r) => r.account_name, "font-semibold"],
-    ...(!stripe ? [] : [["Order number", (r: Entry) => r.order_number, "tnum max-w-[220px] truncate text-xs"]] as [string, (r: Entry) => React.ReactNode, string?][]),
-    ["Customer name", (r) => r.customer_name],
+    ...(!stripe ? [] : [["Order number", (r: Entry) => r.order_number, "td-break text-xs"]] as [string, (r: Entry) => React.ReactNode, string?][]),
+    ["Customer name", (r) => r.customer_name, "td-break"],
     ["Amount", (r) => fmtMoney(r.amount), "tnum text-right font-semibold"],
     ["Status", (r) => <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${kindPill(st.kindOf(r.status, r.method))}`}>{r.status}</span>],
     ["Office", (r) => r.office],
     ["Shift", (r) => r.shift],
     ["Manager", (r) => r.manager_name],
     ...(stripe ? [] : [["Group", (r: Entry) => r.grp] as [string, (r: Entry) => React.ReactNode]]),
-    ["Remarks", (r) => r.remarks, "max-w-[280px] truncate"],
+    ["Remarks", (r) => r.remarks, "td-break min-w-[10rem]"],
   ];
   const pages = Math.max(1, Math.ceil(count / PAGE));
 
@@ -210,19 +210,20 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
             <button type="button" className="btn-ghost !px-3 !py-1" onClick={() => switchType("service")}>Switch to Service sheet</button>
           </div>
         )}
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-12">
-          <div className="2xl:col-span-1"><label className="lbl">Date</label><input type="date" className="field" value={form.entry_date} onChange={(e) => set("entry_date", e.target.value)} /></div>
-          <div className="2xl:col-span-2"><label className="lbl">Account name</label><input className="field" list="acct-list" autoComplete="off" value={form.account_name} onChange={(e) => { set("account_name", e.target.value); setAddAcct(""); }} placeholder="Start typing…" /><datalist id="acct-list">{accts.map((a) => <option key={a} value={a} />)}</datalist></div>
-          {stripe && <div className="2xl:col-span-2"><label className="lbl">Order number</label><input className="field tnum" value={form.order_number} onChange={(e) => set("order_number", e.target.value)} placeholder="pi_… or order ID" /></div>}
-          <div className="2xl:col-span-2"><label className="lbl">Customer name</label><input ref={customerRef} className="field" value={form.customer_name} onChange={(e) => set("customer_name", e.target.value)} placeholder="Customer" /></div>
-          <div className="2xl:col-span-1"><label className="lbl">Amount</label><input inputMode="decimal" className="field tnum" value={form.amount} onChange={(e) => set("amount", e.target.value)} placeholder="0.00" /></div>
-          <div className="2xl:col-span-1"><label className="lbl">Status</label>
+        {/* Line 1: every data box. Line 2: Remarks with the Save Entry button at its end. Boxes wrap onto more lines on smaller screens. */}
+        <div className={`grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 ${stripe ? "xl:grid-cols-[8.75rem_1.4fr_1.6fr_1.6fr_6.5rem_1fr_1fr_1fr_1.1fr]" : "xl:grid-cols-[8.75rem_1.6fr_1.6fr_6.5rem_1fr_1fr_1fr_1.1fr_1fr]"}`}>
+          <div className="min-w-0"><label className="lbl">Date</label><input type="date" className="field px-2" value={form.entry_date} onChange={(e) => set("entry_date", e.target.value)} /></div>
+          <div className="min-w-0"><label className="lbl">Account Name</label><input className="field" list="acct-list" autoComplete="off" value={form.account_name} onChange={(e) => { set("account_name", e.target.value); setAddAcct(""); }} placeholder="Start typing…" /><datalist id="acct-list">{accts.map((a) => <option key={a} value={a} />)}</datalist></div>
+          {stripe && <div className="min-w-0"><label className="lbl">Order Number</label><input className="field tnum" value={form.order_number} onChange={(e) => set("order_number", e.target.value)} placeholder="pi_… or order ID" /></div>}
+          <div className="min-w-0"><label className="lbl">Customer Name</label><input ref={customerRef} className="field" value={form.customer_name} onChange={(e) => set("customer_name", e.target.value)} placeholder="Customer" /></div>
+          <div className="min-w-0"><label className="lbl">Amount</label><input inputMode="decimal" className="field tnum" value={form.amount} onChange={(e) => set("amount", e.target.value)} placeholder="0.00" /></div>
+          <div className="min-w-0"><label className="lbl">Status</label>
             <select className="field" value={form.status} onChange={(e) => set("status", e.target.value)}>{opt(st.active, form.status).map((s) => <option key={s}>{s}</option>)}</select></div>
-          <div className="2xl:col-span-1"><label className="lbl">Office</label>
+          <div className="min-w-0"><label className="lbl">Office</label>
             <select className="field" value={form.office} onChange={(e) => set("office", e.target.value)}><option value="">—</option>{opt(curOffices, form.office).map((o) => <option key={o}>{o}</option>)}</select></div>
-          <div className="2xl:col-span-1"><label className="lbl">Shift</label>
+          <div className="min-w-0"><label className="lbl">Shift</label>
             <select className="field" value={form.shift} onChange={(e) => set("shift", e.target.value)}><option value="">—</option>{opt(shifts, form.shift).map((o) => <option key={o}>{o}</option>)}</select></div>
-          <div className="2xl:col-span-1"><label className="lbl">Manager</label>
+          <div className="min-w-0"><label className="lbl">Manager</label>
             {isAdmin ? (
               <select className="field" value={form.manager_id} onChange={(e) => { const m = managers.find((x) => x.id === e.target.value); setForm((p) => ({ ...p, manager_id: e.target.value, manager_name: m?.name ?? p.manager_name })); }}>
                 {!form.manager_id && <option value="">{form.manager_name || "—"}</option>}
@@ -230,8 +231,17 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
               </select>
             ) : <input className="field bg-paper" value={profile.full_name} readOnly />}
           </div>
-          {!stripe && <div className="2xl:col-span-1"><label className="lbl">Group</label><input className="field" list="grp-list" value={form.grp} onChange={(e) => set("grp", e.target.value)} /><datalist id="grp-list">{groups.map((g) => <option key={g} value={g} />)}</datalist></div>}
-          <div className={`col-span-2 md:col-span-4 xl:col-span-6 ${stripe ? "2xl:col-span-10" : "2xl:col-span-12"}`}><label className="lbl">Remarks</label><input className="field" value={form.remarks} onChange={(e) => set("remarks", e.target.value)} placeholder="Optional note" /></div>
+          {!stripe && <div className="min-w-0"><label className="lbl">Group</label><input className="field" list="grp-list" value={form.grp} onChange={(e) => set("grp", e.target.value)} /><datalist id="grp-list">{groups.map((g) => <option key={g} value={g} />)}</datalist></div>}
+        </div>
+        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1"><label className="lbl">Remarks</label><input className="field" value={form.remarks} onChange={(e) => set("remarks", e.target.value)} placeholder="Optional note" /></div>
+          <div className="flex gap-2">
+            {editing && <button type="button" className="btn-ghost flex-1 sm:flex-none" onClick={cancelEdit}><X className="h-4 w-4" /> Cancel</button>}
+            <button className="btn-primary flex-1 whitespace-nowrap sm:flex-none" disabled={saving}>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+              {editing ? "Save Changes" : "Save Entry"}
+            </button>
+          </div>
         </div>
         {err && (
           <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
@@ -239,29 +249,22 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
             {addAcct && <button type="button" onClick={addAndSave} className="btn-ghost !px-3 !py-1 text-ink">Add &quot;{addAcct}&quot; and save</button>}
           </div>
         )}
-        <div className="mt-4 flex justify-end gap-2">
-          {editing && <button type="button" className="btn-ghost" onClick={cancelEdit}><X className="h-4 w-4" /> Cancel</button>}
-          <button className="btn-primary" disabled={saving}>
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            {editing ? "Save changes" : "Add entry"}
-          </button>
-        </div>
       </form>}
       {all && err && <p role="alert" className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{err}</p>}
 
       <div className="card mt-6 overflow-hidden">
-        <div className="flex flex-wrap items-end gap-3 border-b border-rule bg-[#fafcfa] p-4">
+        <div className="grid grid-cols-2 items-end gap-3 border-b border-rule bg-[#fafcfa] p-4 sm:flex sm:flex-wrap">
           <div><label className="lbl">From</label><input type="date" className="field" value={f.from} onChange={(e) => setFilter({ from: e.target.value })} /></div>
           <div><label className="lbl">To</label><input type="date" className="field" value={f.to} onChange={(e) => setFilter({ to: e.target.value })} /></div>
           <div><label className="lbl">Status</label><select className="field" value={f.status} onChange={(e) => setFilter({ status: e.target.value })}><option value="">All</option>{st.all.map((s) => <option key={s}>{s}</option>)}</select></div>
           <div><label className="lbl">Office</label><select className="field" value={f.office} onChange={(e) => setFilter({ office: e.target.value })}><option value="">All</option>{curAll.map((o) => <option key={o}>{o}</option>)}</select></div>
           <div><label className="lbl">Shift</label><select className="field" value={f.shift} onChange={(e) => setFilter({ shift: e.target.value })}><option value="">All</option>{allShifts.map((o) => <option key={o}>{o}</option>)}</select></div>
-          <div className="min-w-[220px] flex-1"><label className="lbl">Search</label>
+          <div className="col-span-2 min-w-0 flex-1 sm:min-w-[220px]"><label className="lbl">Search</label>
             <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-ink/40" /><input className="field pl-9" placeholder={stripe || all ? "Account, customer, remarks or order number" : "Account, customer or remarks"} value={qInput} onChange={(e) => setQInput(e.target.value)} /></div></div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
+          <table data-cards="xl" className="w-full border-collapse">
             <thead><tr>
               {cols.map(([h]) => <th key={h} className={`th ${h === "Amount" ? "text-right" : ""}`}>{h}</th>)}<th className="th" />
             </tr></thead>

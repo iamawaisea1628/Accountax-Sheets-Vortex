@@ -66,13 +66,13 @@ function OfficeTable({ view, type, filter, offices, children }: { view: MethodVi
         {children}
       </div>
       {err && <p role="alert" className="m-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{err}</p>}
-      <div className="max-h-[60vh] overflow-auto">
-        <table className="w-full border-collapse">
+      <div>
+        <table data-cards="md" className="w-full border-collapse">
           <thead><tr>
-            <th className="th sticky top-0 z-10">Office</th>
-            <th className="th sticky top-0 z-10 text-right">Balance</th>
-            <th className="th sticky top-0 z-10 text-right">Deposit</th>
-            <th className="th sticky top-0 z-10 text-right">Redeem</th>
+            <th className="th">Office</th>
+            <th className="th text-right">Balance</th>
+            <th className="th text-right">Deposit</th>
+            <th className="th text-right">Redeem</th>
           </tr></thead>
           <tbody className={loading ? "opacity-50 transition" : "transition"}>
             <tr className="total-row">

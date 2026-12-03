@@ -188,7 +188,7 @@ export default function ImportClient({ methods, start }: { methods: Method[]; st
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-6">
             <p className="text-sm"><span className="font-semibold tnum">{rows.length.toLocaleString()}</span> Rows ready · Net amount <span className="font-semibold tnum">{fmtMoney(total)}</span>{skipped.length > 0 && <> · <span className="text-gold font-semibold">{skipped.length} Skipped</span></>}</p>
             <div className="mt-3 overflow-x-auto rounded-lg border border-rule">
-              <table className="w-full border-collapse">
+              <table data-cards="md" className="w-full border-collapse">
                 <thead><tr>{["Date", "Account", "Customer", "Amount", "Status", "Office", "Shift", "Manager"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
                 <tbody>{rows.slice(0, 8).map((r, i) => (
                   <tr key={i}><td className="td tnum">{fmtDate(r.entry_date)}</td><td className="td">{r.account_name}</td><td className="td">{r.customer_name}</td><td className="td tnum">{fmtMoney(r.amount)}</td><td className="td">{r.status}</td><td className="td">{r.office}</td><td className="td">{r.shift}</td><td className="td">{r.manager_name}</td></tr>

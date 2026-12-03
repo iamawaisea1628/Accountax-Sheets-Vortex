@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Mark, ProfileMenu } from "@/components/Shell";
 import type { Profile } from "@/lib/types";
+import TableLabels from "@/components/TableLabels";
 
 export default function PortalShell({ profile, serviceName, children }: { profile: Profile; serviceName: string; children: React.ReactNode }) {
   const router = useRouter();
@@ -21,7 +22,7 @@ export default function PortalShell({ profile, serviceName, children }: { profil
         </div>
         <ProfileMenu profile={profile} onSignOut={signOut} />
       </header>
-      <main className="mx-auto w-full max-w-6xl px-4 pb-12 pt-6 sm:px-6 lg:px-8">{children}</main>
+      <main className="mx-auto w-full max-w-6xl px-4 pb-12 pt-6 sm:px-6 lg:px-8">{children}<TableLabels /></main>
     </div>
   );
 }

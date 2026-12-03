@@ -128,7 +128,7 @@ export default function ServicesClient({ profile, offices }: { profile: Profile;
         <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_minmax(300px,360px)]">
           <div className="card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse">
+              <table data-cards="md" className="w-full border-collapse">
                 <thead><tr>{["Service", "Office", "Commission", "Deposits", "Redeems", "Earned", "Withdrawn", "Available", ""].map((h, i) => <th key={i} className={`th ${i > 2 && i < 8 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
                 <tbody>
                   {stats.length > 0 && (
