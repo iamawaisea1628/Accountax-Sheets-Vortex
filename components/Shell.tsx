@@ -216,13 +216,15 @@ export default function Shell({ profile, view, views, hasChime, children }: { pr
         <Nav profile={profile} path={path} open={expanded} onNavigate={() => setLocked(true)} hasChime={hasChime} />
       </aside>
 
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-rule bg-paper/85 px-4 py-2.5 backdrop-blur sm:px-6 lg:pl-[6.5rem] lg:pr-8">
-        <div className="flex items-center gap-3 lg:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 md:grid md:grid-cols-[1fr_auto_1fr] border-b border-rule bg-paper/85 px-4 py-2.5 backdrop-blur sm:px-6 lg:pl-[6.5rem] lg:pr-8">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex items-center gap-3 lg:hidden">
           <button aria-label="Open menu" onClick={() => setOpen(true)} className="rounded-lg p-2 transition-colors hover:bg-white"><Menu className="h-5 w-5" /></button>
-          <span className="hidden font-display text-lg font-bold tracking-tight min-[400px]:inline">Accountax</span>
+          <span className="hidden font-display text-lg font-bold tracking-tight min-[400px]:inline md:!hidden">Accountax</span>
+        </div>
         </div>
         <TopBoxes path={path} className="hidden md:grid" />
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-end gap-3">
           <MethodSwitch view={view} views={views} />
           <ProfileMenu profile={profile} onSignOut={signOut} />
         </div>

@@ -158,7 +158,7 @@ export default function PortalClient({ profile }: { profile: Profile }) {
         ))}
       </div>
 
-      <div className="mt-6"><Tabs id="portal" value={tab} onChange={setTab} tabs={[{ id: "payments", label: "Payments", badge: pendingCount }, { id: "wd", label: "Withdraws", badge: openWds.length }]} /></div>
+      <div className="mt-6 flex justify-center"><Tabs id="portal" value={tab} onChange={setTab} tabs={[{ id: "payments", label: "Payments", badge: pendingCount }, { id: "wd", label: "Withdraws", badge: openWds.length }]} /></div>
       {err && <p role="alert" className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{err}</p>}
 
       {tab === "payments" && (
