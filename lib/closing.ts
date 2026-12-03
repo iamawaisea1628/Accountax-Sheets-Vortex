@@ -1,4 +1,5 @@
 import type { Entry } from "./types";
+import { defaultKindOf, type StatusKind } from "./status";
 
 export type Sums = {
   opening: number; deposit: number; redeem: number; depositService: number; redeemService: number;
@@ -13,22 +14,23 @@ export const emptySums = (): Sums => ({
 
 export const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Adds one entry row into an account's totals (same rules as the Closing sheet). */
-export function addEntry(s: Sums, e: Pick<Entry, "entry_type" | "status" | "amount" | "office">) {
+/** Adds one entry row into an account's totals (same rules as the Closing sheet).
+ *  `kind` is the status's "Counts As" from the Lists page; by default it is looked up from the built-in names. */
+export function addEntry(s: Sums, e: Pick<Entry, "entry_type" | "status" | "amount" | "office">, kind: StatusKind = defaultKindOf(e.status)) {
   const a = Number(e.amount);
   const main = e.entry_type === "main";
-  switch (e.status) {
-    case "Opening": if (main) s.opening += a; break;
-    case "Deposit": if (main) s.deposit += a; else s.depositService += a; break;
-    case "Redeem": if (main) s.redeem += a; else s.redeemService += a; break;
-    case "Withdraw": s.withdraw += a; break;
-    case "Transfer In": s.transfer += a; break;
-    case "Transfer Out": s.transfer -= a; break;
-    case "Ads": s.ads += a; break;
-    case "Other Transaction": case "Other": s.other += a; break;
-    case "Written Off": s.writtenOff += a; break;
-    case "Outdoor In": s.outdoorIn += a; break;
-    case "Outdoor Out": s.outdoorOut += a; break;
+  switch (kind) {
+    case "opening": if (main) s.opening += a; break;
+    case "deposit": if (main) s.deposit += a; else s.depositService += a; break;
+    case "redeem": if (main) s.redeem += a; else s.redeemService += a; break;
+    case "withdraw": s.withdraw += a; break;
+    case "transfer_in": s.transfer += a; break;
+    case "transfer_out": s.transfer -= a; break;
+    case "ads": s.ads += a; break;
+    case "other": s.other += a; break;
+    case "written_off": s.writtenOff += a; break;
+    case "outdoor_in": s.outdoorIn += a; break;
+    case "outdoor_out": s.outdoorOut += a; break;
   }
   if (!main && e.office === "Unconfirmed") s.unconfirmed += a;
 }

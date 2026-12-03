@@ -5,7 +5,8 @@ import { motion } from "framer-motion";
 import { AlertTriangle, CheckCircle2, FileUp, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { fmtDate, fmtMoney, parseAmount, parseDate } from "@/lib/format";
-import { STATUSES, type EntryType } from "@/lib/types";
+import type { EntryType } from "@/lib/types";
+import { useStatuses } from "@/lib/useStatuses";
 import { fingerprint, markExisting, type Marked } from "@/lib/dedupe";
 import { METHOD_LABEL, type Method } from "@/lib/method";
 
@@ -35,6 +36,8 @@ type Result = { inserted: number; skippedExisting: number; skippedDb: number; no
 
 export default function ImportClient({ methods, start }: { methods: Method[]; start: Method }) {
   const [method, setMethod] = useState<Method>(start);
+  // Status names from the Lists page, so a file's "deposit" is saved as the list's spelling.
+  const st = useStatuses(method);
   const [type, setType] = useState<EntryType>("main");
   const [file, setFile] = useState("");
   const [rows, setRows] = useState<Parsed[]>([]);
@@ -83,7 +86,7 @@ export default function ImportClient({ methods, start }: { methods: Method[]; st
             if (Object.values(r).some((v) => String(v).trim())) bad.push(`Line ${line}: missing or invalid date, account, amount or status`);
             return;
           }
-          const status = STATUSES.find((s) => s.toLowerCase() === rawStatus.toLowerCase()) ?? rawStatus;
+          const status = st.all.find((s) => s.toLowerCase() === rawStatus.toLowerCase()) ?? rawStatus;
           ok.push({
             entry_date: date, account_name: account, customer_name: pick(r, ["customername", "customer"]) || null, amount, status,
             office: pick(r, ["office"]) || null, shift: pick(r, ["shift"]) || null, manager_name: pick(r, ["manager"]) || null,

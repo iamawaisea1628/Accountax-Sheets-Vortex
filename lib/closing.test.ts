@@ -48,7 +48,11 @@ describe("addEntry: which column each status lands in", () => {
   });
 
   it("ignores statuses it does not know", () => {
-    expect(sumsOf([main("Refund", 100), main("deposit", 50)])).toEqual(emptySums());
+    expect(sumsOf([main("Refund", 100)])).toEqual(emptySums());
+  });
+
+  it("matches built-in names without caring about case", () => {
+    expect(sumsOf([main("deposit", 50)])).toEqual({ ...emptySums(), deposit: 50 });
   });
 
   it("adds every service entry from the Unconfirmed office to unconfirmed, on top of its normal column", () => {
