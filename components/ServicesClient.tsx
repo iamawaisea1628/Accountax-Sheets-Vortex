@@ -4,9 +4,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Loader2, Pencil, Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { fmtMoney } from "@/lib/format";
-import { signUrls } from "@/lib/image";
+import { shrink, signUrls } from "@/lib/image";
 import { ruleText, type Profile, type ServiceStat, type Submission, type Withdrawal } from "@/lib/types";
 import Tabs from "@/components/Tabs";
+import ImagePicker from "@/components/ImagePicker";
 
 const pill: Record<string, string> = {
   pending: "bg-gold/15 text-[#8a5f0a]", entered: "bg-brand-soft text-brand-dark", approved: "bg-brand-soft text-brand-dark",
@@ -25,6 +26,12 @@ export default function ServicesClient({ profile, offices }: { profile: Profile;
   const [subs, setSubs] = useState<Submission[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [wds, setWds] = useState<Withdrawal[]>([]);
+  const [proofUrls, setProofUrls] = useState<Record<string, string>>({});
+  // "Mark paid" panel: one withdrawal at a time, with an optional payment screenshot
+  const [payFor, setPayFor] = useState<number | null>(null);
+  const [payFile, setPayFile] = useState<File | null>(null);
+  const [payNote, setPayNote] = useState("");
+  const [paying, setPaying] = useState(false);
   const [subFilter, setSubFilter] = useState("pending");
   const [wdFilter, setWdFilter] = useState("pending");
   const [counts, setCounts] = useState({ subs: 0, wds: 0 });
@@ -56,7 +63,9 @@ export default function ServicesClient({ profile, offices }: { profile: Profile;
     let q = sb.from("withdrawals").select("*, services(name)").order("created_at", { ascending: false }).limit(200);
     if (wdFilter) q = q.eq("status", wdFilter);
     const { data } = await q;
-    setWds((data ?? []) as Withdrawal[]);
+    const list = (data ?? []) as Withdrawal[];
+    setWds(list);
+    setProofUrls(await signUrls(sb, list.map((w) => w.proof_path).filter((p): p is string => !!p)));
   }, [sb, wdFilter]);
 
   useEffect(() => { loadStats(); loadCounts(); }, [loadStats, loadCounts]);
@@ -106,6 +115,38 @@ export default function ServicesClient({ profile, offices }: { profile: Profile;
     const { error } = await sb.from("withdrawals").update({ status, staff_note, handled_by: profile.id, handled_name: profile.full_name, handled_at: new Date().toISOString() }).eq("id", w.id);
     if (error) return setErr(error.message);
     loadWds(); loadCounts(); loadStats();
+  }
+
+  function openPay(w: Withdrawal) {
+    setPayFor(w.id); setPayFile(null); setPayNote(w.staff_note ?? ""); setErr("");
+  }
+
+  async function markPaid(w: Withdrawal) {
+    setPaying(true); setErr("");
+    let proof_path: string | null = null;
+    try {
+      if (payFile) {
+        proof_path = `${w.service_id}/payout-${w.id}-${crypto.randomUUID()}.jpg`;
+        const up = await sb.storage.from("screenshots").upload(proof_path, await shrink(payFile), { contentType: "image/jpeg" });
+        if (up.error) {
+          const blocked = /row-level security|policy|permission|unauthorized/i.test(up.error.message);
+          throw new Error(blocked ? "The database refused the screenshot upload. Run the withdrawal proof SQL from the chat, then try again." : up.error.message);
+        }
+      }
+      const patch: Record<string, unknown> = { status: "paid", staff_note: payNote.trim() || null, handled_by: profile.id, handled_name: profile.full_name, handled_at: new Date().toISOString() };
+      if (proof_path) patch.proof_path = proof_path;
+      const { error } = await sb.from("withdrawals").update(patch).eq("id", w.id);
+      if (error) {
+        if (proof_path) await sb.storage.from("screenshots").remove([proof_path]);
+        const missing = /proof_path/.test(error.message) && /column|schema cache/i.test(error.message);
+        throw new Error(missing ? "Attaching a payment screenshot needs a one-time database update. Run the withdrawal proof SQL from the chat, then try again." : error.message);
+      }
+      setPayFor(null); setPayFile(null); setPayNote("");
+      loadWds(); loadCounts(); loadStats();
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : "Could not mark it paid.");
+    }
+    setPaying(false);
   }
 
   const total = stats.reduce((t, s) => ({ dep: t.dep + Number(s.deposits), red: t.red + Number(s.redeems), com: t.com + Number(s.commission), wd: t.wd + Number(s.withdrawn), av: t.av + Number(s.available) }), { dep: 0, red: 0, com: 0, wd: 0, av: 0 });
@@ -218,6 +259,12 @@ export default function ServicesClient({ profile, offices }: { profile: Profile;
           <ul className="divide-y divide-rule">
             {wds.map((w) => (
               <li key={w.id} className="flex flex-wrap items-center gap-4 px-4 py-3">
+                {w.proof_path && proofUrls[w.proof_path] && (
+                  <button onClick={() => setView(proofUrls[w.proof_path!])} aria-label="View payment proof" className="shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={proofUrls[w.proof_path]} alt="" className="h-16 w-16 rounded-md object-cover ring-1 ring-rule transition hover:ring-brand" />
+                  </button>
+                )}
                 <div className="min-w-[220px] flex-1">
                   <div className="text-sm font-semibold">{w.services?.name} <span className="tnum font-normal">· {fmtMoney(Number(w.amount))}</span></div>
                   <div className="whitespace-pre-line text-xs text-ink/60">{w.details || "No payout details given"}</div>
@@ -227,8 +274,20 @@ export default function ServicesClient({ profile, offices }: { profile: Profile;
                 {isAdmin && (w.status === "pending" || w.status === "approved") && (
                   <div className="flex gap-2">
                     {w.status === "pending" && <button className="btn-primary !px-3 !py-1.5" onClick={() => handleWd(w, "approved")}><Check className="h-4 w-4" /> Approve</button>}
-                    {w.status === "approved" && <button className="btn-primary !px-3 !py-1.5" onClick={() => handleWd(w, "paid")}><Check className="h-4 w-4" /> Mark paid</button>}
+                    {w.status === "approved" && payFor !== w.id && <button className="btn-primary !px-3 !py-1.5" onClick={() => openPay(w)}><Check className="h-4 w-4" /> Mark paid</button>}
                     <button className="btn-ghost !px-3 !py-1.5 hover:!text-danger" onClick={() => handleWd(w, "rejected")}><X className="h-4 w-4" /> Reject</button>
+                  </div>
+                )}
+                {isAdmin && payFor === w.id && (
+                  <div className="w-full rounded-lg border border-rule bg-[#f7faf8] p-4 sm:max-w-md">
+                    <div className="text-sm font-semibold">Payment screenshot <span className="font-normal text-ink/55">(optional, the service will see it)</span></div>
+                    <div className="mt-2"><ImagePicker file={payFile} onChange={setPayFile} label="payment screenshot" /></div>
+                    <label className="lbl mt-3">Note</label>
+                    <input className="field" value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="Optional, e.g. transaction ID" />
+                    <div className="mt-3 flex gap-2">
+                      <button className="btn-primary !px-3 !py-1.5" disabled={paying} onClick={() => markPaid(w)}>{paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Confirm paid</button>
+                      <button className="btn-ghost !px-3 !py-1.5" disabled={paying} onClick={() => setPayFor(null)}>Cancel</button>
+                    </div>
                   </div>
                 )}
               </li>
