@@ -9,9 +9,13 @@ export default async function TeamPage() {
   if (!user) redirect("/login");
   const { data: me } = await sb.from("profiles").select("role").eq("id", user.id).single();
   if (me?.role !== "admin") redirect("/entries");
-  const [{ data }, { data: services }] = await Promise.all([
+  // Services come from the same database function as the Services page, so both pages always list the same services.
+  const [{ data }, { data: stats, error: svcErr }] = await Promise.all([
     sb.from("profiles").select("*").order("created_at"),
-    sb.from("services").select("id, name").order("name"),
+    sb.rpc("service_summary"),
   ]);
-  return <TeamClient people={(data ?? []) as Profile[]} meId={user.id} services={(services ?? []) as { id: number; name: string }[]} />;
+  const services = ((stats ?? []) as { service_id: number; name: string }[])
+    .map((s) => ({ id: Number(s.service_id), name: s.name }))
+    .sort((x, y) => x.name.localeCompare(y.name));
+  return <TeamClient people={(data ?? []) as Profile[]} meId={user.id} services={services} servicesError={svcErr?.message ?? ""} />;
 }
