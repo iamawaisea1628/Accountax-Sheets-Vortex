@@ -2,6 +2,11 @@
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { METHODS, type Method } from "@/lib/method";
+
+const pickMethods = (vals: unknown[]) => METHODS.filter((m) => vals.map(String).includes(m));
+const methodsMissing = (msg: string) => /methods/.test(msg) && /column|schema cache/i.test(msg);
+const MISSING = "Chime/Stripe access needs a one-time database update. Run the Stripe SQL from the chat in Supabase, then try again.";
 
 type Result = { ok: boolean; message: string } | null;
 
@@ -28,10 +33,18 @@ export async function createManager(_prev: Result, formData: FormData): Promise<
     const password = String(formData.get("password") ?? "");
     if (!name || !email) return { ok: false, message: "Enter a name and an email." };
     if (password.length < 8) return { ok: false, message: "The password needs at least 8 characters." };
-    const { error } = await adminClient().auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
-    if (error) return { ok: false, message: error.message };
+    const methods = pickMethods(formData.getAll("methods"));
+    if (!methods.length) return { ok: false, message: "Tick Chime, Stripe or both." };
+    const admin = adminClient();
+    const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
+    if (error || !data.user) return { ok: false, message: error?.message ?? "Could not create the login." };
+    const { error: upErr } = await admin.from("profiles").update({ methods }).eq("id", data.user.id);
+    if (upErr) {
+      await admin.auth.admin.deleteUser(data.user.id);
+      return { ok: false, message: methodsMissing(upErr.message) ? MISSING : upErr.message };
+    }
     revalidatePath("/team");
-    return { ok: true, message: `${name} can now sign in with ${email}.` };
+    return { ok: true, message: `${name} can now sign in with ${email} and open ${methods.map((m) => (m === "chime" ? "Chime" : "Stripe")).join(" and ")}.` };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Something went wrong." };
   }
@@ -72,6 +85,21 @@ export async function createServiceUser(_prev: Result, formData: FormData): Prom
     }
     revalidatePath("/team");
     return { ok: true, message: `${name} can now sign in at the same address and will land on the Services portal.` };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Something went wrong." };
+  }
+}
+
+/** Changes which payment methods (Chime, Stripe) a manager can open. */
+export async function updateAccess(id: string, methods: Method[]): Promise<Result> {
+  try {
+    await requireAdmin();
+    const list = pickMethods(methods);
+    if (!list.length) return { ok: false, message: "Keep at least one of Chime or Stripe." };
+    const { error } = await adminClient().from("profiles").update({ methods: list }).eq("id", id).eq("role", "manager");
+    if (error) return { ok: false, message: methodsMissing(error.message) ? MISSING : error.message };
+    revalidatePath("/team");
+    return { ok: true, message: "Access updated." };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Something went wrong." };
   }

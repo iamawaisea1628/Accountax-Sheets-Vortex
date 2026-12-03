@@ -12,5 +12,5 @@ export default async function ServicesPage() {
     sb.from("service_offices").select("name").order("name"),
   ]);
   if (!profile) redirect("/login");
-  return <ServicesClient profile={profile as Profile} offices={(offices ?? []).map((o) => o.name as string)} />;
+  return <ServicesClient profile={profile as Profile} offices={Array.from(new Set((offices ?? []).map((o) => o.name as string)))} />;
 }

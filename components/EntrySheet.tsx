@@ -6,8 +6,9 @@ import { createClient } from "@/lib/supabase/client";
 import { fmtDate, fmtMoney, monthStartISO, parseAmount, todayISO } from "@/lib/format";
 import { currentShift, isPastShift, pkNow } from "@/lib/shift";
 import { STATUSES, type Entry, type EntryType, type Profile } from "@/lib/types";
+import { METHOD_LABEL, type MethodView } from "@/lib/method";
 
-type Props = { profile: Profile; offices: string[]; shifts: string[]; allOffices: string[]; serviceOffices: string[]; allServiceOffices: string[]; allShifts: string[]; accounts: string[]; groups: string[]; managers: { id: string; name: string }[] };
+type Props = { profile: Profile; view: MethodView; offices: string[]; shifts: string[]; allOffices: string[]; serviceOffices: string[]; allServiceOffices: string[]; allShifts: string[]; accounts: string[]; groups: string[]; accountTypes: string[]; managers: { id: string; name: string }[] };
 const opt = (list: string[], v: string) => (v && !list.includes(v) ? [...list, v] : list);
 const PAGE = 100;
 
@@ -20,9 +21,13 @@ const GREEN = ["Deposit", "Transfer In", "Outdoor In"];
 const RED = ["Redeem", "Withdraw", "Transfer Out", "Ads", "Written Off", "Outdoor Out"];
 const amountColor = (s: string) => (GREEN.includes(s) ? "text-brand-dark" : RED.includes(s) ? "text-danger" : "text-ink");
 
-export default function EntrySheet({ profile, offices, shifts, allOffices, serviceOffices, allServiceOffices, allShifts, accounts, groups, managers }: Props) {
+export default function EntrySheet({ profile, view, offices, shifts, allOffices, serviceOffices, allServiceOffices, allShifts, accounts, groups, accountTypes, managers }: Props) {
   const sb = useMemo(() => createClient(), []);
   const isAdmin = profile.role === "admin";
+  // The sheet follows the Chime / Stripe switch in the header. "All" (admins) shows both, read only.
+  const method = view === "all" ? null : view;
+  const stripe = view === "stripe";
+  const all = view === "all";
   const [type, setType] = useState<EntryType>("main");
   const [f, setF] = useState({ from: monthStartISO(), to: todayISO(), status: "", office: "", shift: "", q: "" });
   const [qInput, setQInput] = useState("");
@@ -40,6 +45,7 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
   const blank = () => ({
     entry_date: pkNow().date, account_name: "", customer_name: "", amount: "", status: "Deposit",
     office: curOffices[0] ?? "", shift: currentShift(shifts), manager_id: profile.id, manager_name: profile.full_name, grp: "", remarks: "",
+    account_type: accountTypes[0] ?? "", order_number: "",
   });
   const [form, setForm] = useState(blank);
   const [editing, setEditing] = useState<number | null>(null);
@@ -62,17 +68,18 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
     let q = sb.from("entries").select("*", { count: "exact" }).eq("entry_type", type)
       .order("entry_date", { ascending: false }).order("id", { ascending: false })
       .range(page * PAGE, page * PAGE + PAGE - 1);
+    if (method) q = q.eq("method", method);
     if (f.from) q = q.gte("entry_date", f.from);
     if (f.to) q = q.lte("entry_date", f.to);
     if (f.status) q = q.eq("status", f.status);
     if (f.office) q = q.eq("office", f.office);
     if (f.shift) q = q.eq("shift", f.shift);
     const s = f.q.trim().replace(/[%,()]/g, "");
-    if (s) q = q.or(`account_name.ilike.%${s}%,customer_name.ilike.%${s}%,remarks.ilike.%${s}%`);
+    if (s) q = q.or(`account_name.ilike.%${s}%,customer_name.ilike.%${s}%,remarks.ilike.%${s}%${method === "chime" ? "" : `,order_number.ilike.%${s}%`}`);
     const { data, count: c, error } = await q;
     if (error) setErr(error.message); else { setRows((data ?? []) as Entry[]); setCount(c ?? 0); }
     setLoading(false);
-  }, [sb, type, f, page]);
+  }, [sb, type, f, page, method]);
   useEffect(() => { load(); }, [load]);
 
   function switchType(t: EntryType) {
@@ -84,22 +91,31 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
+    if (!method) return;
     const amount = parseAmount(form.amount);
     if (!form.entry_date) return setErr("Pick a date.");
     const typed = form.account_name.trim();
     if (!typed) return setErr("Enter the account name.");
     const known = accts.find((a) => a.toLowerCase() === typed.toLowerCase());
-    if (!known) { setAddAcct(typed); return setErr(`"${typed}" is not in the Chime accounts list.`); }
+    if (!known) { setAddAcct(typed); return setErr(`"${typed}" is not in the ${METHOD_LABEL[method]} accounts list.`); }
     setAddAcct("");
     if (amount === null) return setErr("Enter a valid amount, like 25 or 25.50.");
     if (!editing && isPastShift(form.entry_date, form.shift)
       && !window.confirm(`You are adding an entry to a past shift (${fmtDate(form.entry_date)}, ${form.shift || "no shift"}). Do you want to continue?`)) return;
+    const order = stripe ? form.order_number.trim() : "";
+    if (order) {
+      let dq = sb.from("entries").select("id", { count: "exact", head: true }).eq("method", "stripe").eq("order_number", order);
+      if (editing) dq = dq.neq("id", editing);
+      const { count: same } = await dq;
+      if (same && !window.confirm(`Order number ${order} is already on the Stripe sheet. Save it again anyway?`)) return;
+    }
     const payload = {
+      method, account_type: stripe ? form.account_type || null : null, order_number: order || null,
       entry_date: form.entry_date, entry_type: type, account_name: known,
       customer_name: form.customer_name.trim() || null, amount, status: form.status,
       office: form.office || null, shift: form.shift || null,
       manager_id: form.manager_id || null, manager_name: form.manager_name || null,
-      grp: form.grp.trim() || null, remarks: form.remarks.trim() || null,
+      grp: stripe ? null : form.grp.trim() || null, remarks: form.remarks.trim() || null,
     };
     setSaving(true);
     if (editing) {
@@ -113,7 +129,7 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
       setSaving(false);
       if (error) return setErr(error.message);
       setNewId(data?.id ?? null);
-      setForm((p) => ({ ...p, customer_name: "", amount: "", remarks: "" }));
+      setForm((p) => ({ ...p, customer_name: "", amount: "", remarks: "", order_number: "" }));
       customerRef.current?.focus();
     }
     setPage(0);
@@ -122,7 +138,7 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
 
   async function addAndSave() {
     const name = addAcct;
-    const { error } = await sb.from("accounts").insert({ name });
+    const { error } = await sb.from("accounts").insert({ name, method });
     if (error && !/duplicate/i.test(error.message)) return setErr(error.message);
     setAccts((p) => (p.includes(name) ? p : [...p, name].sort((a, b) => a.localeCompare(b))));
     setAddAcct(""); setErr("");
@@ -134,7 +150,7 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
     setForm({
       entry_date: r.entry_date, account_name: r.account_name, customer_name: r.customer_name ?? "", amount: String(r.amount),
       status: r.status, office: r.office ?? "", shift: r.shift ?? "", manager_id: r.manager_id ?? "", manager_name: r.manager_name ?? "",
-      grp: r.grp ?? "", remarks: r.remarks ?? "",
+      grp: r.grp ?? "", remarks: r.remarks ?? "", account_type: r.account_type ?? "", order_number: r.order_number ?? "",
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -146,15 +162,30 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
     if (error) setErr(error.message); else load();
   }
 
-  const canEdit = (r: Entry) => isAdmin || r.manager_id === profile.id;
+  const canEdit = (r: Entry) => !all && (isAdmin || r.manager_id === profile.id);
+  // Columns differ per sheet: Stripe has Account Type and Order Number and no Group; All adds Method.
+  const cols: [string, (r: Entry) => React.ReactNode, string?][] = [
+    ...(all ? [["Method", (r: Entry) => <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${r.method === "stripe" ? "bg-[#635bff]/10 text-[#4b44c9]" : "bg-brand-soft text-brand-dark"}`}>{METHOD_LABEL[r.method] ?? r.method}</span>] as [string, (r: Entry) => React.ReactNode]] : []),
+    ["Date", (r) => fmtDate(r.entry_date), "tnum"],
+    ["Account name", (r) => r.account_name, "font-semibold"],
+    ...(!stripe ? [] : [["Account type", (r: Entry) => r.account_type], ["Order number", (r: Entry) => r.order_number, "tnum max-w-[220px] truncate text-xs"]] as [string, (r: Entry) => React.ReactNode, string?][]),
+    ["Customer name", (r) => r.customer_name],
+    ["Amount", (r) => fmtMoney(r.amount), "tnum text-right font-semibold"],
+    ["Status", (r) => <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${pill[r.status] ?? "bg-gold/15 text-[#8a5f0a]"}`}>{r.status}</span>],
+    ["Office", (r) => r.office],
+    ["Shift", (r) => r.shift],
+    ["Manager", (r) => r.manager_name],
+    ...(stripe ? [] : [["Group", (r: Entry) => r.grp] as [string, (r: Entry) => React.ReactNode]]),
+    ["Remarks", (r) => r.remarks, "max-w-[280px] truncate"],
+  ];
   const pages = Math.max(1, Math.ceil(count / PAGE));
 
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight">Entry sheet</h1>
-          <p className="mt-1 text-sm text-ink/60">Every summary and closing is built from these rows.</p>
+          <h1 className="font-display text-3xl font-bold tracking-tight">{METHOD_LABEL[view]} Entry sheet</h1>
+          <p className="mt-1 text-sm text-ink/60">{all ? "Chime and Stripe entries together. Switch to Chime or Stripe in the top bar to add or change entries." : "Every summary and closing is built from these rows."}</p>
         </div>
         <div className="seg" role="group" aria-label="Sheet">
           {(["main", "service"] as EntryType[]).map((t) => (
@@ -166,10 +197,10 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
         </div>
       </div>
 
-      <form ref={formRef} onSubmit={save} className={`card mt-6 p-4 transition-shadow sm:p-5 ${editing ? "border-gold/70 ring-[3px] ring-gold/25" : ""}`}>
+      {!all && <form ref={formRef} onSubmit={save} className={`card mt-6 p-4 transition-shadow sm:p-5 ${editing ? "border-gold/70 ring-[3px] ring-gold/25" : ""}`}>
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className={`rounded-full px-3 py-1 text-xs font-bold ${type === "main" ? "bg-brand-soft text-brand-dark" : "bg-gold/20 text-[#8a5f0a]"}`}>{type === "main" ? "Main sheet" : "Service sheet"}</span>
-          <span className="text-ink/55">New entries are saved to the {type === "main" ? "Main" : "Service"} sheet.</span>
+          <span className={`rounded-full px-3 py-1 text-xs font-bold ${type === "main" ? "bg-brand-soft text-brand-dark" : "bg-gold/20 text-[#8a5f0a]"}`}>{METHOD_LABEL[view]} · {type === "main" ? "Main sheet" : "Service sheet"}</span>
+          <span className="text-ink/55">New entries are saved to the {METHOD_LABEL[view]} {type === "main" ? "Main" : "Service"} sheet.</span>
           {editing && <span className="font-semibold text-gold">Editing entry #{editing}</span>}
         </div>
         {type === "main" && form.office === "Unconfirmed" && (
@@ -181,6 +212,9 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-12">
           <div className="2xl:col-span-1"><label className="lbl">Date</label><input type="date" className="field" value={form.entry_date} onChange={(e) => set("entry_date", e.target.value)} /></div>
           <div className="2xl:col-span-2"><label className="lbl">Account name</label><input className="field" list="acct-list" autoComplete="off" value={form.account_name} onChange={(e) => { set("account_name", e.target.value); setAddAcct(""); }} placeholder="Start typing…" /><datalist id="acct-list">{accts.map((a) => <option key={a} value={a} />)}</datalist></div>
+          {stripe && <div className="2xl:col-span-1"><label className="lbl">Account type</label>
+            <select className="field" value={form.account_type} onChange={(e) => set("account_type", e.target.value)}><option value="">—</option>{opt(accountTypes, form.account_type).map((o) => <option key={o}>{o}</option>)}</select></div>}
+          {stripe && <div className="2xl:col-span-2"><label className="lbl">Order number</label><input className="field tnum" value={form.order_number} onChange={(e) => set("order_number", e.target.value)} placeholder="pi_… or order ID" /></div>}
           <div className="2xl:col-span-2"><label className="lbl">Customer name</label><input ref={customerRef} className="field" value={form.customer_name} onChange={(e) => set("customer_name", e.target.value)} placeholder="Customer" /></div>
           <div className="2xl:col-span-1"><label className="lbl">Amount</label><input inputMode="decimal" className="field tnum" value={form.amount} onChange={(e) => set("amount", e.target.value)} placeholder="0.00" /></div>
           <div className="2xl:col-span-1"><label className="lbl">Status</label>
@@ -197,8 +231,8 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
               </select>
             ) : <input className="field bg-paper" value={profile.full_name} readOnly />}
           </div>
-          <div className="2xl:col-span-1"><label className="lbl">Group</label><input className="field" list="grp-list" value={form.grp} onChange={(e) => set("grp", e.target.value)} /><datalist id="grp-list">{groups.map((g) => <option key={g} value={g} />)}</datalist></div>
-          <div className="col-span-2 md:col-span-4 xl:col-span-6 2xl:col-span-12"><label className="lbl">Remarks</label><input className="field" value={form.remarks} onChange={(e) => set("remarks", e.target.value)} placeholder="Optional note" /></div>
+          {!stripe && <div className="2xl:col-span-1"><label className="lbl">Group</label><input className="field" list="grp-list" value={form.grp} onChange={(e) => set("grp", e.target.value)} /><datalist id="grp-list">{groups.map((g) => <option key={g} value={g} />)}</datalist></div>}
+          <div className={`col-span-2 md:col-span-4 xl:col-span-6 ${stripe ? "2xl:col-span-9" : "2xl:col-span-12"}`}><label className="lbl">Remarks</label><input className="field" value={form.remarks} onChange={(e) => set("remarks", e.target.value)} placeholder="Optional note" /></div>
         </div>
         {err && (
           <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
@@ -213,7 +247,8 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
           </button>
           {editing && <button type="button" className="btn-ghost" onClick={cancelEdit}><X className="h-4 w-4" /> Cancel</button>}
         </div>
-      </form>
+      </form>}
+      {all && err && <p role="alert" className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{err}</p>}
 
       <div className="card mt-6 overflow-hidden">
         <div className="flex flex-wrap items-end gap-3 border-b border-rule bg-[#fafcfa] p-4">
@@ -223,27 +258,20 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
           <div><label className="lbl">Office</label><select className="field" value={f.office} onChange={(e) => setFilter({ office: e.target.value })}><option value="">All</option>{curAll.map((o) => <option key={o}>{o}</option>)}</select></div>
           <div><label className="lbl">Shift</label><select className="field" value={f.shift} onChange={(e) => setFilter({ shift: e.target.value })}><option value="">All</option>{allShifts.map((o) => <option key={o}>{o}</option>)}</select></div>
           <div className="min-w-[220px] flex-1"><label className="lbl">Search</label>
-            <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-ink/40" /><input className="field pl-9" placeholder="Account, customer or remarks" value={qInput} onChange={(e) => setQInput(e.target.value)} /></div></div>
+            <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-ink/40" /><input className="field pl-9" placeholder={stripe || all ? "Account, customer, remarks or order number" : "Account, customer or remarks"} value={qInput} onChange={(e) => setQInput(e.target.value)} /></div></div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full border-collapse">
             <thead><tr>
-              {["Date", "Account name", "Customer name", "Amount", "Status", "Office", "Shift", "Manager", "Group", "Remarks", ""].map((h) => <th key={h} className={`th ${h === "Amount" ? "text-right" : ""}`}>{h}</th>)}
+              {cols.map(([h]) => <th key={h} className={`th ${h === "Amount" ? "text-right" : ""}`}>{h}</th>)}<th className="th" />
             </tr></thead>
             <tbody className={loading ? "opacity-50 transition" : "transition"}>
               {rows.map((r) => (
                 <tr key={r.id} className={`transition-colors hover:bg-[#f2f8f4] ${r.id === newId ? "row-new" : ""} ${editing === r.id ? "bg-gold/10" : ""}`}>
-                  <td className="td tnum">{fmtDate(r.entry_date)}</td>
-                  <td className="td font-semibold">{r.account_name}</td>
-                  <td className="td">{r.customer_name}</td>
-                  <td className={`td tnum text-right font-semibold ${amountColor(r.status)}`}>{fmtMoney(r.amount)}</td>
-                  <td className="td"><span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${pill[r.status] ?? "bg-gold/15 text-[#8a5f0a]"}`}>{r.status}</span></td>
-                  <td className="td">{r.office}</td>
-                  <td className="td">{r.shift}</td>
-                  <td className="td">{r.manager_name}</td>
-                  <td className="td">{r.grp}</td>
-                  <td className="td max-w-[280px] truncate" title={r.remarks ?? ""}>{r.remarks}</td>
+                  {cols.map(([h, get, cls]) => (
+                    <td key={h} className={`td ${cls ?? ""} ${h === "Amount" ? amountColor(r.status) : ""}`} title={h === "Remarks" || h === "Order number" ? String(get(r) ?? "") : undefined}>{get(r)}</td>
+                  ))}
                   <td className="td text-right">
                     {canEdit(r) && (
                       <span className="inline-flex gap-1">
@@ -255,7 +283,7 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
                 </tr>
               ))}
               {!loading && rows.length === 0 && (
-                <tr><td colSpan={11} className="px-4 py-14 text-center text-sm text-ink/55">No entries match these filters. Add one above, or widen the date range.</td></tr>
+                <tr><td colSpan={cols.length + 1} className="px-4 py-14 text-center text-sm text-ink/55">No entries match these filters. Add one above, or widen the date range.</td></tr>
               )}
             </tbody>
           </table>

@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import Shell from "@/components/Shell";
+import { allowedMethods, allowedViews } from "@/lib/method";
+import { currentView } from "@/lib/method-server";
 import type { Profile } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -23,5 +25,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     );
   }
   if (profile.role === "service") redirect("/portal");
-  return <Shell profile={profile as Profile}>{children}</Shell>;
+  const me = profile as Profile;
+  return <Shell profile={me} view={await currentView(me)} views={allowedViews(me)} hasChime={allowedMethods(me).includes("chime")}>{children}</Shell>;
 }

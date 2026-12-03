@@ -47,7 +47,7 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
     if (!keepMessages) { setErr(""); setNote(""); }
     try {
       const entries = await fetchAll((a, b) =>
-        sb.from("entries").select("account_name,entry_type,status,amount,office").eq("entry_date", date).eq("shift", shift).order("id").range(a, b));
+        sb.from("entries").select("account_name,entry_type,status,amount,office").eq("method", "chime").eq("entry_date", date).eq("shift", shift).order("id").range(a, b));
       const saved = await fetchAll((a, b) =>
         sb.from("closings").select("account_name,closing").eq("closing_date", date).eq("shift", shift).order("id").range(a, b));
       const hist = await fetchAll((a, b) =>
@@ -134,8 +134,8 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
     <div className="w-full">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight">Shift closing</h1>
-          <p className="mt-1 max-w-2xl text-sm text-ink/60">Totals come from the entry sheet. Type the real closing balance for each account; Difference should be zero.</p>
+          <h1 className="font-display text-3xl font-bold tracking-tight">Shift closing <span className="ml-1 align-middle rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-dark">Chime</span></h1>
+          <p className="mt-1 max-w-2xl text-sm text-ink/60">Totals come from the Chime entry sheet. Type the real closing balance for each account; Difference should be zero. Stripe has no shift closing.</p>
         </div>
         <div className="flex items-end gap-3">
           <div><label className="lbl">Date</label><input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} /></div>

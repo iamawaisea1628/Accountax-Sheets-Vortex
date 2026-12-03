@@ -3,19 +3,25 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Eye, EyeOff, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import Tabs from "@/components/Tabs";
+import { METHOD_LABEL, type Method } from "@/lib/method";
 
 type Item = { id: number; name: string; active: boolean };
-const LISTS: Record<string, { label: string; one: string; hint: string }> = {
+const LISTS: Record<string, { label: string; one: string; hint: string; only?: Method }> = {
   accounts: { label: "Accounts", one: "account", hint: "Shown as suggestions when entering Account name. Entries must use a name from this list, so typos can't split an account in two." },
   offices: { label: "Main offices", one: "office", hint: "Shown in the Office dropdown on the Main sheet and in its filters." },
   service_offices: { label: "Service offices", one: "service office", hint: "Shown in the Office dropdown on the Service sheet, and used when you link a service on the Services page. Service-sheet entries with the office \"Unconfirmed\" are counted in the Unconfirmed column on Shift closing, so keep that exact name." },
   shifts: { label: "Shifts", one: "shift", hint: "Shown in the Shift dropdown. Shifts are ordered as created, and Shift closing uses that order to find the previous shift." },
-  groups: { label: "Groups", one: "group", hint: "Shown as suggestions in the Group field." },
+  groups: { label: "Groups", one: "group", hint: "Shown as suggestions in the Group field.", only: "chime" },
+  account_types: { label: "Account types", one: "account type", hint: "Shown in the Account Type dropdown on the Stripe sheet, for example Stripe, Venmo, Zelle, Apple Pay, Square.", only: "stripe" },
 };
 
-export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
+export default function ListsClient({ isAdmin, methods, start }: { isAdmin: boolean; methods: Method[]; start: Method }) {
   const sb = useMemo(() => createClient(), []);
+  // Chime and Stripe keep separate lists. Each tab shows and adds only its own items.
+  const [method, setMethod] = useState<Method>(start);
   const [tab, setTab] = useState("accounts");
+  const tabs = Object.entries(LISTS).filter(([, v]) => !v.only || v.only === method);
+  useEffect(() => { if (LISTS[tab].only && LISTS[tab].only !== method) setTab("accounts"); }, [method, tab]);
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState("");
@@ -30,10 +36,11 @@ export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await sb.from(tab).select("id,name,active").order(tab === "shifts" ? "id" : "name").limit(5000);
-    if (error) setMsg({ ok: false, text: error.message }); else setItems((data ?? []) as Item[]);
+    const { data, error } = await sb.from(tab).select("id,name,active").eq("method", method).order(tab === "shifts" ? "id" : "name").limit(5000);
+    if (error) setMsg({ ok: false, text: /method|account_types/.test(error.message) ? "Chime and Stripe lists need a one-time database update. Run the Stripe SQL from the chat in Supabase, then reload." : error.message });
+    else setItems((data ?? []) as Item[]);
     setLoading(false);
-  }, [sb, tab]);
+  }, [sb, tab, method]);
   useEffect(() => { setItems([]); setMsg(null); setQ(""); setText(""); setEdit(null); load(); }, [load]);
 
   async function add(e: React.FormEvent) {
@@ -42,7 +49,7 @@ export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
     const fresh = Array.from(new Set(text.split("\n").map((s) => s.trim()).filter(Boolean))).filter((n) => !have.has(n.toLowerCase()));
     if (fresh.length === 0) return setMsg({ ok: false, text: text.trim() ? "Those names are already in the list." : `Type or paste at least one ${L.one} name.` });
     setAdding(true);
-    const { error } = await sb.from(tab).insert(fresh.map((name) => ({ name })));
+    const { error } = await sb.from(tab).insert(fresh.map((name) => ({ name, method })));
     setAdding(false);
     if (error) return setMsg({ ok: false, text: error.message });
     setText("");
@@ -70,7 +77,7 @@ export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
     const name = edit.name.trim();
     if (!old || name === old.name) return setEdit(null);
     if (!name) return setMsg({ ok: false, text: "Type the new name." });
-    if (!confirm(`Rename "${old.name}" to "${name}"? Every past entry${tab === "accounts" || tab === "shifts" ? " and saved closing" : tab === "service_offices" ? " and linked service" : ""} using "${old.name}" will change to the new name.`)) return;
+    if (!confirm(`Rename "${old.name}" to "${name}"? Every past ${METHOD_LABEL[method]} entry${(tab === "accounts" || tab === "shifts") && method === "chime" ? " and saved closing" : tab === "service_offices" ? " and linked service" : ""} using "${old.name}" will change to the new name.`)) return;
     setRenaming(true);
     const { error } = await sb.rpc("rename_list_item", { p_list: tab, p_id: edit.id, p_new: name });
     setRenaming(false);
@@ -89,12 +96,13 @@ export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="w-full">
       <h1 className="font-display text-3xl font-bold tracking-tight">Lists</h1>
-      <p className="mt-1 max-w-2xl text-sm text-ink/60">The dropdowns used on the entry sheet. Add new names, or hide old ones so they stop appearing. Past entries are never changed.</p>
-      <div className="mt-5"><Tabs id="lists" value={tab} onChange={setTab} tabs={Object.entries(LISTS).map(([id, v]) => ({ id, label: v.label }))} /></div>
+      <p className="mt-1 max-w-2xl text-sm text-ink/60">The dropdowns used on the entry sheet. Chime and Stripe each have their own lists. Add new names, or hide old ones so they stop appearing. Past entries are never changed.</p>
+      {methods.length > 1 && <div className="mt-5"><Tabs id="lists-method" value={method} onChange={(v) => setMethod(v as Method)} tabs={methods.map((m) => ({ id: m, label: `${METHOD_LABEL[m]} Lists` }))} /></div>}
+      <div className="mt-3"><Tabs id="lists" value={tab} onChange={setTab} tabs={tabs.map(([id, v]) => ({ id, label: v.label }))} /></div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(300px,400px)_1fr]">
         <form onSubmit={add} className="card h-fit p-5">
-          <h2 className="font-display text-lg font-bold">Add to {L.label.toLowerCase()}</h2>
+          <h2 className="font-display text-lg font-bold">Add to {METHOD_LABEL[method]} {L.label}</h2>
           <p className="mt-1 text-xs text-ink/55">{L.hint}</p>
           <label className="lbl mt-4">One {L.one} per line</label>
           <textarea className="field min-h-[110px]" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a whole list from Google Sheets, or type one name" />

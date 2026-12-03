@@ -7,9 +7,10 @@ import { createClient } from "@/lib/supabase/client";
 import { fmtDate, fmtMoney, parseAmount, parseDate } from "@/lib/format";
 import { STATUSES, type EntryType } from "@/lib/types";
 import { fingerprint, markExisting, type Marked } from "@/lib/dedupe";
+import { METHOD_LABEL, type Method } from "@/lib/method";
 
 type Row = Record<string, string>;
-type Parsed = { entry_date: string; account_name: string; customer_name: string | null; amount: number; status: string; office: string | null; shift: string | null; manager_name: string | null; grp: string | null; remarks: string | null };
+type Parsed = { entry_date: string; account_name: string; customer_name: string | null; amount: number; status: string; office: string | null; shift: string | null; manager_name: string | null; grp: string | null; remarks: string | null; account_type: string | null; order_number: string | null };
 
 const pick = (r: Row, keys: string[]) => {
   for (const k of keys) if (r[k] !== undefined && String(r[k]).trim() !== "") return String(r[k]).trim();
@@ -32,7 +33,8 @@ async function fetchAll(make: (from: number, to: number) => PromiseLike<{ data: 
 type Check = { rows: Marked<Parsed>[]; from: string; to: string; inRange: number };
 type Result = { inserted: number; skippedExisting: number; skippedDb: number; noFp: boolean };
 
-export default function ImportClient() {
+export default function ImportClient({ methods, start }: { methods: Method[]; start: Method }) {
+  const [method, setMethod] = useState<Method>(start);
   const [type, setType] = useState<EntryType>("main");
   const [file, setFile] = useState("");
   const [rows, setRows] = useState<Parsed[]>([]);
@@ -53,13 +55,13 @@ export default function ImportClient() {
     const dates = rows.map((r) => r.entry_date).sort();
     const from = dates[0], to = dates[dates.length - 1];
     const sb = createClient();
-    fetchAll((a, b) => sb.from("entries").select("entry_date,account_name,customer_name,amount,status,office,shift")
-      .eq("entry_type", type).gte("entry_date", from).lte("entry_date", to).order("id").range(a, b))
+    fetchAll((a, b) => sb.from("entries").select("entry_date,account_name,customer_name,amount,status,office,shift,order_number")
+      .eq("method", method).eq("entry_type", type).gte("entry_date", from).lte("entry_date", to).order("id").range(a, b))
       .then((existing) => { if (live) setCheck({ rows: markExisting(rows, existing), from, to, inRange: existing.length }); })
       .catch((e) => { if (live) setErr(`Could not check for duplicates: ${e.message}`); })
       .finally(() => { if (live) setChecking(false); });
     return () => { live = false; };
-  }, [rows, type]);
+  }, [rows, type, method]);
 
   function onFile(f: File | undefined) {
     if (!f) return;
@@ -86,6 +88,7 @@ export default function ImportClient() {
             entry_date: date, account_name: account, customer_name: pick(r, ["customername", "customer"]) || null, amount, status,
             office: pick(r, ["office"]) || null, shift: pick(r, ["shift"]) || null, manager_name: pick(r, ["manager"]) || null,
             grp: pick(r, ["group", "grp"]) || null, remarks: pick(r, ["remarks", "remark"]) || null,
+            account_type: pick(r, ["accounttype"]) || null, order_number: pick(r, ["ordernumber", "orderno", "orderid", "order"]) || null,
           });
         });
         setRows(ok); setSkipped(bad);
@@ -101,15 +104,30 @@ export default function ImportClient() {
     const todo = check.rows.filter((r) => force || !r.existing);
     const offices = Array.from(new Set(todo.map((r) => r.office).filter(Boolean))) as string[];
     const shifts = Array.from(new Set(todo.map((r) => r.shift).filter(Boolean))) as string[];
-    if (offices.length) await sb.from(type === "service" ? "service_offices" : "offices").upsert(offices.map((name) => ({ name })), { onConflict: "name", ignoreDuplicates: true });
-    if (shifts.length) await sb.from("shifts").upsert(shifts.map((name) => ({ name })), { onConflict: "name", ignoreDuplicates: true });
-    const accounts = Array.from(new Set(todo.map((r) => r.account_name)));
-    const groups = Array.from(new Set(todo.map((r) => r.grp).filter(Boolean))) as string[];
-    if (accounts.length) await sb.from("accounts").upsert(accounts.map((name) => ({ name })), { onConflict: "name", ignoreDuplicates: true });
-    if (groups.length) await sb.from("groups").upsert(groups.map((name) => ({ name })), { onConflict: "name", ignoreDuplicates: true });
+    // New names are added to this method's own lists (Chime and Stripe lists are separate).
+    const addTo = async (table: string, names: string[]) => {
+      if (!names.length) return;
+      const { error } = await sb.from(table).upsert(names.map((name) => ({ name, method })), { onConflict: "method,name", ignoreDuplicates: true });
+      if (error) throw new Error(error.message);
+    };
+    const uniq = (xs: (string | null)[]) => Array.from(new Set(xs.filter(Boolean))) as string[];
+    try {
+      await addTo(type === "service" ? "service_offices" : "offices", uniq(todo.map((r) => r.office)));
+      await addTo("shifts", uniq(todo.map((r) => r.shift)));
+      await addTo("accounts", uniq(todo.map((r) => r.account_name)));
+      if (method === "chime") await addTo("groups", uniq(todo.map((r) => r.grp)));
+      if (method === "stripe") await addTo("account_types", uniq(todo.map((r) => r.account_type)));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      setErr(/method|account_types|constraint matching/i.test(msg) ? "Chime and Stripe lists need a one-time database update. Run the Stripe SQL from the chat in Supabase, then import again." : `Could not update the lists: ${msg}`);
+      setBusy(false); return;
+    }
     // Rows forced in on purpose get no fingerprint, so the database does not reject them.
     const payload = await Promise.all(todo.map(async ({ key, copy, existing, ...r }) => ({
-      ...r, entry_type: type, import_fp: existing ? null : await fingerprint(type, key, copy),
+      ...r, method, entry_type: type, grp: method === "stripe" ? null : r.grp,
+      account_type: method === "stripe" ? r.account_type : null, order_number: method === "stripe" ? r.order_number : null,
+      // Chime keeps its old fingerprints so earlier imports still count; Stripe gets its own.
+      import_fp: existing ? null : await fingerprint(method === "stripe" ? `stripe-${type}` : type, key, copy),
     })));
     const BATCH = 500;
     let inserted = 0, noFp = false;
@@ -138,11 +156,19 @@ export default function ImportClient() {
     <div className="w-full">
       <h1 className="font-display text-3xl font-bold tracking-tight">Import CSV</h1>
       <p className="mt-1 max-w-2xl text-sm text-ink/60">
-        Upload this month's entries. Rows already in the sheet are skipped automatically. Columns: Date, Account Name, Customer Name, Amount, Status, Office, Shift, Manager, Group, Remarks. Rows without a date or amount, like section titles, are skipped.
+        Upload this month's entries. Rows already in the sheet are skipped automatically. Chime columns: Date, Account Name, Customer Name, Amount, Status, Office, Shift, Manager, Group, Remarks. Stripe columns: Date, Account Name, Account Type, Order Number, Customer Name, Amount, Status, Shift, Office, Manager, Remarks. Rows without a date or amount, like section titles, are skipped.
       </p>
 
       <div className="card mt-6 p-5">
         <div className="flex flex-wrap items-end gap-4">
+          {methods.length > 1 && (
+            <div>
+              <label className="lbl">Sheet</label>
+              <select className="field w-36" value={method} onChange={(e) => setMethod(e.target.value as Method)}>
+                {methods.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
+              </select>
+            </div>
+          )}
           <div>
             <label className="lbl">Import into</label>
             <select className="field w-44" value={type} onChange={(e) => setType(e.target.value as EntryType)}>
@@ -175,7 +201,7 @@ export default function ImportClient() {
                 <p className="flex items-start gap-2 font-semibold">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
                   <span>
-                    The {type === "service" ? "service" : "main"} sheet already has {check.inRange.toLocaleString()} entries between {fmtDate(check.from)} and {fmtDate(check.to)}.
+                    The {METHOD_LABEL[method]} {type === "service" ? "Service" : "Main"} sheet already has {check.inRange.toLocaleString()} entries between {fmtDate(check.from)} and {fmtDate(check.to)}.
                     {dupes.length > 0
                       ? ` ${dupes.length.toLocaleString()} of the rows in this file (${fmtMoney(dupes.reduce((s, r) => s + r.amount, 0))}) are already there and will be skipped.`
                       : " None of the rows in this file match them, so all rows will be added."}

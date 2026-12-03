@@ -4,11 +4,12 @@ import { ArrowDown, ArrowUp, Download, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { addEntry, emptySums, r2, summaryBalanceOf, type Sums } from "@/lib/closing";
 import { fmtDate, fmtMoney, monthStartISO, todayISO } from "@/lib/format";
+import { METHOD_LABEL, type MethodView } from "@/lib/method";
 
-type Group = "account" | "office" | "day" | "month" | "shift";
+type Group = "method" | "account" | "office" | "day" | "month" | "shift";
 type SumKey = "deposit" | "redeem" | "depositService" | "redeemService" | "withdraw" | "transfer" | "ads" | "other" | "writtenOff" | "outdoorIn" | "outdoorOut";
 type SortKey = "key" | "balance" | "opening" | SumKey;
-type Raw = { entry_date: string; account_name: string; entry_type: "main" | "service"; status: string; amount: number; office: string | null; shift: string | null };
+type Raw = { method: string; entry_date: string; account_name: string; entry_type: "main" | "service"; status: string; amount: number; office: string | null; shift: string | null };
 type Line = { key: string; sums: Sums; opening: number; balance: number };
 
 const GROUPS: [Group, string][] = [["account", "Account"], ["office", "Office"], ["day", "Day"], ["month", "Month"], ["shift", "Shift"]];
@@ -34,12 +35,14 @@ async function fetchAll(make: (from: number, to: number) => PromiseLike<{ data: 
 }
 
 const cell = (n: number) => (n === 0 ? <span className="text-ink/25">–</span> : fmtMoney(n));
-const keyOf = (g: Group, e: { entry_date: string; account_name: string; office: string | null; shift: string | null }) =>
-  g === "account" ? e.account_name : g === "office" ? e.office || "(none)" : g === "day" ? e.entry_date : g === "month" ? e.entry_date.slice(0, 7) : e.shift || "(none)";
+const keyOf = (g: Group, e: { method: string; entry_date: string; account_name: string; office: string | null; shift: string | null }) =>
+  g === "method" ? METHOD_LABEL[e.method as MethodView] ?? e.method : g === "account" ? e.account_name : g === "office" ? e.office || "(none)" : g === "day" ? e.entry_date : g === "month" ? e.entry_date.slice(0, 7) : e.shift || "(none)";
 const label = (g: Group, k: string) => (g === "day" ? fmtDate(k) : g === "month" ? `${MON[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}` : k);
 
-export default function SummariesClient({ offices, shifts }: { offices: string[]; shifts: string[] }) {
+export default function SummariesClient({ view, offices, shifts }: { view: MethodView; offices: string[]; shifts: string[] }) {
   const sb = useMemo(() => createClient(), []);
+  // Admin "All" view: Chime and Stripe together, with an extra Method grouping to compare them.
+  const groups = view === "all" ? [["method", "Method"] as [Group, string], ...GROUPS] : GROUPS;
   const [from, setFrom] = useState(monthStartISO());
   const [to, setTo] = useState(todayISO());
   const [office, setOffice] = useState("");
@@ -57,7 +60,8 @@ export default function SummariesClient({ offices, shifts }: { offices: string[]
       setLoading(true); setErr("");
       try {
         const e = await fetchAll((a, b) => {
-          let q = sb.from("entries").select("entry_date,account_name,entry_type,status,amount,office,shift").order("id").range(a, b);
+          let q = sb.from("entries").select("method,entry_date,account_name,entry_type,status,amount,office,shift").order("id").range(a, b);
+          if (view !== "all") q = q.eq("method", view);
           if (from) q = q.gte("entry_date", from);
           if (to) q = q.lte("entry_date", to);
           if (office) q = q.eq("office", office);
@@ -71,11 +75,12 @@ export default function SummariesClient({ offices, shifts }: { offices: string[]
       if (live) setLoading(false);
     })();
     return () => { live = false; };
-  }, [sb, from, to, office, shift]);
+  }, [sb, from, to, office, shift, view]);
 
   // Opening from closings: latest saved closing before the period (per account) or before each month.
   // Closings belong to accounts, not offices, so it is not shown for office grouping or an office filter.
-  const showOpening = (group === "account" || group === "month") && !office;
+  // Only Chime has closings, so the Stripe view has no Opening.
+  const showOpening = (group === "account" || group === "month") && !office && view !== "stripe";
 
   useEffect(() => {
     if (!showOpening) { setOpenMap({}); return; }
@@ -150,13 +155,13 @@ export default function SummariesClient({ offices, shifts }: { offices: string[]
 
   function exportCsv() {
     const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-    const head = [GROUPS.find((g) => g[0] === group)![1], "Balance", "Opening", ...COLS.map((c) => c[1])];
+    const head = [groups.find((g) => g[0] === group)![1], "Balance", "Opening", ...COLS.map((c) => c[1])];
     const body = lines.map((l) => [label(group, l.key), l.balance, l.opening, ...COLS.map(([k]) => l.sums[k])]);
     const foot = ["Total", total.balance, total.opening, ...COLS.map(([k]) => total.sums[k])];
     const csv = [head, ...body, foot].map((r) => r.map(q).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
-    a.href = url; a.download = `accountax-summary-${group}-${from || "start"}-to-${to || "today"}.csv`; a.click();
+    a.href = url; a.download = `accountax-${view}-summary-${group}-${from || "start"}-to-${to || "today"}.csv`; a.click();
     URL.revokeObjectURL(url);
   }
 
@@ -164,7 +169,7 @@ export default function SummariesClient({ offices, shifts }: { offices: string[]
     <div className="w-full">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight">Summaries</h1>
+          <h1 className="font-display text-3xl font-bold tracking-tight">{METHOD_LABEL[view]} Summaries</h1>
           <p className="mt-1 max-w-2xl text-sm text-ink/60">Built live from the entry sheet, with the same columns as your Summary-Month sheet. Group by account, office, day, month or shift.</p>
         </div>
         <button className="btn-ghost" onClick={exportCsv} disabled={lines.length === 0}><Download className="h-4 w-4" /> Export CSV</button>
@@ -183,7 +188,7 @@ export default function SummariesClient({ offices, shifts }: { offices: string[]
         <div>
           <label className="lbl">Group by</label>
           <div className="seg" role="group" aria-label="Group by">
-            {GROUPS.map(([g, l]) => (
+            {groups.map(([g, l]) => (
               <button key={g} onClick={() => { setGroup(g); setSort({ k: "key", dir: 1 }); }} aria-pressed={group === g} className={`seg-btn px-3 ${group === g ? "bg-gradient-to-r from-[#1ccb98] to-[#0b7f68] !text-white shadow-md shadow-brand/30" : ""}`}>{l}</button>
             ))}
           </div>
@@ -202,7 +207,7 @@ export default function SummariesClient({ offices, shifts }: { offices: string[]
             <thead><tr>
               <th className="th sticky left-0 z-10" aria-sort={sort.k === "key" ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
                 <button onClick={() => toggle("key")} className="inline-flex items-center gap-1 font-semibold hover:text-ink">
-                  {GROUPS.find((g) => g[0] === group)![1]}{sort.k === "key" && (sort.dir === 1 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
+                  {groups.find((g) => g[0] === group)![1]}{sort.k === "key" && (sort.dir === 1 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
                 </button>
               </th>
               <Th k="balance">Balance</Th>
