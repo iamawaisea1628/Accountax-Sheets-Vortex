@@ -191,7 +191,7 @@ export default function SummariesClient({ offices, shifts }: { offices: string[]
       </div>
 
       <p className="mt-4 text-sm text-ink/70 tnum">
-        {lines.length} {lines.length === 1 ? "row" : "rows"} · Balance {fmtMoney(total.balance)}
+        {lines.length} {lines.length === 1 ? "Row" : "Rows"} · Balance {fmtMoney(total.balance)}
         {loading && <Loader2 className="ml-2 inline h-4 w-4 animate-spin" />}
       </p>
       {err && <p role="alert" className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{err}</p>}

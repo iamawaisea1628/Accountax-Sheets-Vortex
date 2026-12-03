@@ -15,6 +15,8 @@ const pill: Record<string, string> = {
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const blank = { id: 0, name: "", office: "", commission_type: "percent", commission_value: "" };
 
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 export default function ServicesClient({ profile, offices }: { profile: Profile; offices: string[] }) {
   const sb = useMemo(() => createClient(), []);
   const isAdmin = profile.role === "admin";
@@ -190,8 +192,8 @@ export default function ServicesClient({ profile, offices }: { profile: Profile;
                   {urls[s.image_path] ? <img src={urls[s.image_path]} alt="" className="h-16 w-16 rounded-md object-cover ring-1 ring-rule transition hover:ring-brand" /> : <div className="h-16 w-16 rounded-md bg-rule" />}
                 </button>
                 <div className="min-w-[200px] flex-1">
-                  <div className="text-sm font-semibold">{s.services?.name} <span className="tnum font-normal text-ink/70">· {s.amount !== null ? fmtMoney(Number(s.amount)) : "no amount"}{s.customer_name && ` · ${s.customer_name}`}</span></div>
-                  <div className="text-xs text-ink/55">{when(s.created_at)}{s.note && ` · ${s.note}`}{s.handled_name && ` · ${s.status} by ${s.handled_name}`}{s.staff_note && ` · ${s.staff_note}`}</div>
+                  <div className="text-sm font-semibold">{s.services?.name} <span className="tnum font-normal text-ink/70">· {s.amount !== null ? fmtMoney(Number(s.amount)) : "No amount"}{s.customer_name && ` · ${s.customer_name}`}</span></div>
+                  <div className="text-xs text-ink/55">{when(s.created_at)}{s.note && ` · ${s.note}`}{s.handled_name && ` · ${cap(s.status)} by ${s.handled_name}`}{s.staff_note && ` · ${s.staff_note}`}</div>
                 </div>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${pill[s.status]}`}>{s.status}</span>
                 {s.status === "pending" && (
@@ -219,7 +221,7 @@ export default function ServicesClient({ profile, offices }: { profile: Profile;
                 <div className="min-w-[220px] flex-1">
                   <div className="text-sm font-semibold">{w.services?.name} <span className="tnum font-normal">· {fmtMoney(Number(w.amount))}</span></div>
                   <div className="whitespace-pre-line text-xs text-ink/60">{w.details || "No payout details given"}</div>
-                  <div className="text-xs text-ink/45">{when(w.created_at)}{w.handled_name && ` · ${w.status} by ${w.handled_name}`}{w.staff_note && ` · ${w.staff_note}`}</div>
+                  <div className="text-xs text-ink/45">{when(w.created_at)}{w.handled_name && ` · ${cap(w.status)} by ${w.handled_name}`}{w.staff_note && ` · ${w.staff_note}`}</div>
                 </div>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${pill[w.status]}`}>{w.status}</span>
                 {isAdmin && (w.status === "pending" || w.status === "approved") && (

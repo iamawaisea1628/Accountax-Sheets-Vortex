@@ -259,7 +259,7 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
         </div>
 
         <div className="flex items-center justify-between border-t border-rule px-4 py-3 text-sm text-ink/65">
-          <span className="tnum">{count.toLocaleString()} {count === 1 ? "entry" : "entries"}{loading && " · loading…"}</span>
+          <span className="tnum">{count.toLocaleString()} {count === 1 ? "Entry" : "Entries"}{loading && " · Loading…"}</span>
           <div className="flex items-center gap-2">
             <button className="btn-ghost !px-2.5 !py-1.5" disabled={page === 0} onClick={() => setPage((p) => p - 1)} aria-label="Previous page"><ChevronLeft className="h-4 w-4" /></button>
             <span className="tnum">Page {page + 1} of {pages}</span>
