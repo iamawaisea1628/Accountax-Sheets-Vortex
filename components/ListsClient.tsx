@@ -8,7 +8,7 @@ type Item = { id: number; name: string; active: boolean };
 const LISTS: Record<string, { label: string; one: string; hint: string }> = {
   accounts: { label: "Accounts", one: "account", hint: "Shown as suggestions when entering Account name. Entries must use a name from this list, so typos can't split an account in two." },
   offices: { label: "Main offices", one: "office", hint: "Shown in the Office dropdown on the Main sheet and in its filters." },
-  service_offices: { label: "Service offices", one: "service office", hint: "Shown in the Office dropdown on the Service sheet, and used when you link a service on the Services page." },
+  service_offices: { label: "Service offices", one: "service office", hint: "Shown in the Office dropdown on the Service sheet, and used when you link a service on the Services page. Service-sheet entries with the office \"Unconfirmed\" are counted in the Unconfirmed column on Shift closing, so keep that exact name." },
   shifts: { label: "Shifts", one: "shift", hint: "Shown in the Shift dropdown. Shifts are ordered as created, and Shift closing uses that order to find the previous shift." },
   groups: { label: "Groups", one: "group", hint: "Shown as suggestions in the Group field." },
 };
@@ -25,8 +25,8 @@ export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
   const [edit, setEdit] = useState<{ id: number; name: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const L = LISTS[tab];
-  // Only account names can be renamed: the rename also updates every entry and saved closing that uses the old name.
-  const canRename = isAdmin && tab === "accounts";
+  // Renaming also updates every entry (and saved closing, or linked service) that uses the old name.
+  const canRename = isAdmin;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,16 +70,16 @@ export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
     const name = edit.name.trim();
     if (!old || name === old.name) return setEdit(null);
     if (!name) return setMsg({ ok: false, text: "Type the new name." });
-    if (!confirm(`Rename "${old.name}" to "${name}"? Every entry and saved closing under "${old.name}" will move to the new name.`)) return;
+    if (!confirm(`Rename "${old.name}" to "${name}"? Every past entry${tab === "accounts" || tab === "shifts" ? " and saved closing" : tab === "service_offices" ? " and linked service" : ""} using "${old.name}" will change to the new name.`)) return;
     setRenaming(true);
-    const { error } = await sb.rpc("rename_account", { p_id: edit.id, p_new: name });
+    const { error } = await sb.rpc("rename_list_item", { p_list: tab, p_id: edit.id, p_new: name });
     setRenaming(false);
     if (error) {
       const missing = error.code === "PGRST202" || /could not find the function|does not exist/i.test(error.message);
       return setMsg({ ok: false, text: missing ? "Renaming needs a one-time database update. Run the rename SQL from the chat, then try again." : error.message });
     }
     setEdit(null);
-    setMsg({ ok: true, text: `Renamed "${old.name}" to "${name}". Past entries and closings now use the new name.` });
+    setMsg({ ok: true, text: `Renamed "${old.name}" to "${name}". Past entries now use the new name.` });
     load();
   }
 
