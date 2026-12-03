@@ -155,7 +155,7 @@ export default function EntrySheet({ profile, offices, shifts, allOffices, servi
         </div>
         <div className="seg" role="group" aria-label="Sheet">
           {(["main", "service"] as EntryType[]).map((t) => (
-            <button key={t} onClick={() => switchType(t)} aria-pressed={type === t} className={`seg-btn px-5 capitalize ${type === t ? "!text-ink" : ""}`}>
+            <button key={t} onClick={() => switchType(t)} aria-pressed={type === t} className={`seg-btn px-5 capitalize ${type === t ? "!text-white" : ""}`}>
               {type === t && <motion.span layoutId="type-pill" className="seg-on" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
               <span className="relative">{t}</span>
             </button>

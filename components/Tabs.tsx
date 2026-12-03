@@ -7,7 +7,7 @@ export default function Tabs({ tabs, value, onChange, id }: { tabs: Tab[]; value
   return (
     <div role="tablist" className="seg">
       {tabs.map((t) => (
-        <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)} className={`seg-btn ${value === t.id ? "!text-ink" : ""}`}>
+        <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)} className={`seg-btn ${value === t.id ? "!text-white" : ""}`}>
           {value === t.id && <motion.span layoutId={`tab-${id}`} className="seg-on" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
           <span className="relative">
             {t.label}
