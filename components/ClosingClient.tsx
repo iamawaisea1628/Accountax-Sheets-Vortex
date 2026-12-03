@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Lock, Save } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { addEntry, balanceOf, differenceOf, emptySums, r2, type Sums } from "@/lib/closing";
-import { fmtMoney, parseAmount, todayISO } from "@/lib/format";
+import { fmtMoney, parseAmount } from "@/lib/format";
+import { currentShift, pkNow } from "@/lib/shift";
 import type { Profile } from "@/lib/types";
 
 type Row = { account: string; sums: Sums; prev: number; saved: boolean };
@@ -31,8 +32,8 @@ const cell = (n: number) => (n === 0 ? <span className="text-ink/25">–</span> 
 
 export default function ClosingClient({ profile, shifts }: { profile: Profile; shifts: string[] }) {
   const sb = useMemo(() => createClient(), []);
-  const [date, setDate] = useState(todayISO());
-  const [shift, setShift] = useState(shifts[0] ?? "");
+  const [date, setDate] = useState(() => pkNow().date);
+  const [shift, setShift] = useState(() => currentShift(shifts));
   const [rows, setRows] = useState<Row[]>([]);
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
