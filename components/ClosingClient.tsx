@@ -1,12 +1,12 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Save } from "lucide-react";
+import { Loader2, Lock, Save } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { addEntry, balanceOf, differenceOf, emptySums, r2, type Sums } from "@/lib/closing";
 import { fmtMoney, parseAmount, todayISO } from "@/lib/format";
 import type { Profile } from "@/lib/types";
 
-type Row = { account: string; sums: Sums; prev: number; saved: boolean; carried: boolean };
+type Row = { account: string; sums: Sums; prev: number; saved: boolean };
 
 const COLS: [keyof Sums, string][] = [
   ["opening", "Opening"], ["deposit", "Deposit Main"], ["redeem", "Redeem Main"], ["depositService", "Deposit-Service"],
@@ -66,11 +66,9 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
       const prevMap = new Map<string, number>(Array.from(best.entries()).map(([k, b]) => [k, b.v]));
 
       const sums = new Map<string, Sums>();
-      const withEntries = new Set<string>();
       for (const e of entries) {
         if (!sums.has(e.account_name)) sums.set(e.account_name, emptySums());
         addEntry(sums.get(e.account_name)!, e);
-        withEntries.add(e.account_name);
       }
       const savedMap = new Map<string, number>(saved.map((s) => [s.account_name as string, Number(s.closing)]));
       for (const a of savedMap.keys()) if (!sums.has(a)) sums.set(a, emptySums());
@@ -78,7 +76,7 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
       for (const [a, v] of prevMap) if (Math.abs(v) > 0.005 && !sums.has(a)) sums.set(a, emptySums());
 
       const list: Row[] = Array.from(sums.keys()).sort((x, y) => x.localeCompare(y))
-        .map((account) => ({ account, sums: sums.get(account)!, prev: prevMap.get(account) ?? 0, saved: savedMap.has(account), carried: !withEntries.has(account) && !savedMap.has(account) }));
+        .map((account) => ({ account, sums: sums.get(account)!, prev: prevMap.get(account) ?? 0, saved: savedMap.has(account) }));
       setRows(list);
       setInputs(Object.fromEntries(Array.from(savedMap.entries()).map(([k, v]) => [k, String(v)])));
     } catch (e) {
@@ -101,8 +99,14 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
   const totalBalance = r2(calc.reduce((s, r) => s + r.balance, 0));
   const totalDiff = r2(entered.reduce((s, r) => s + (r.diff ?? 0), 0));
   const off = entered.filter((r) => Math.abs(r.diff ?? 0) > 0.005).length;
+  // Once any closing is saved for this date and shift, the shift is submitted and locked.
+  const locked = rows.some((r) => r.saved);
+  const missing = calc.length - entered.length;
 
   async function save() {
+    if (locked) return;
+    const warn = missing > 0 ? `\n\n${missing} account${missing === 1 ? " has" : "s have"} no closing typed and cannot be added later.` : "";
+    if (!window.confirm(`Submit closings for ${shift}? After this the shift is locked and cannot be submitted again.${warn}`)) return;
     setSaving(true); setErr(""); setNote("");
     const payload = entered.map((r) => ({
       closing_date: date, shift, account_name: r.account, opening: r.prev, closing: r.closing!, balance: r.balance,
@@ -112,14 +116,16 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
     setSaving(false);
     if (error) {
       const blocked = error.code === "42501" || /row-level security|permission/i.test(error.message);
-      const missing = error.code === "42P01" || /does not exist|schema cache/i.test(error.message);
+      const isLocked = /locked/i.test(error.message);
+      const noTable = error.code === "42P01" || /does not exist|schema cache/i.test(error.message);
       return setErr(
-        blocked ? "The database refused this save (missing permission for closings). Run the closings repair SQL from the chat, then try again."
-        : missing ? "The closings table is missing. Run the closings repair SQL from the chat, then try again."
+        isLocked ? "This shift was already submitted and is locked. Reload to see the saved closings."
+        : blocked ? "The database refused this save (missing permission for closings). Run the closings repair SQL from the chat, then try again."
+        : noTable ? "The closings table is missing. Run the closings repair SQL from the chat, then try again."
         : `Save failed: ${error.message}`
       );
     }
-    setNote(`Saved ${payload.length} closing${payload.length === 1 ? "" : "s"} for ${shift}. They become the opening for the next shift.`);
+    setNote(`Saved ${payload.length} closing${payload.length === 1 ? "" : "s"} for ${shift}. This shift is now locked. The closings become the opening for the next shift.`);
     await load(true);
   }
 
@@ -139,12 +145,16 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink/70 tnum">
-          {rows.length} accounts · balance {fmtMoney(totalBalance)} · {entered.length} closings typed
-          {entered.length > 0 && (off === 0 ? <span className="font-semibold text-brand-dark"> · all differences are zero</span> : <span className="font-semibold text-danger"> · {off} with a difference ({fmtMoney(totalDiff)})</span>)}
+          {rows.length} {rows.length === 1 ? "Account" : "Accounts"} · Balance {fmtMoney(totalBalance)} · {entered.length} Closings typed
+          {entered.length > 0 && off > 0 && <span className="font-semibold text-danger"> · {off} With a difference ({fmtMoney(totalDiff)})</span>}
         </p>
-        <button className="btn-primary" onClick={save} disabled={saving || entered.length === 0}>
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save closings
-        </button>
+        {locked ? (
+          <span className="inline-flex items-center gap-2 rounded-lg bg-ink/10 px-3 py-2 text-sm font-semibold text-ink/70"><Lock className="h-4 w-4" /> Submitted · Locked</span>
+        ) : (
+          <button className="btn-primary" onClick={save} disabled={saving || entered.length === 0}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save closings
+          </button>
+        )}
       </div>
       {err && <p role="alert" className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{err}</p>}
       {note && <p role="status" className="mt-3 rounded-lg bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-dark">{note}</p>}
@@ -166,10 +176,10 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
                 const bad = r.diff !== null && Math.abs(r.diff) > 0.005;
                 return (
                   <tr key={r.account} className={`transition-colors hover:bg-[#f2f8f4] ${bad ? "bg-danger/[.04]" : ""}`}>
-                    <td className="td sticky left-0 bg-white font-semibold">{r.account}{r.saved && <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-dark">saved</span>}{r.carried && <span className="ml-2 rounded-full bg-ink/10 px-2 py-0.5 text-[11px] font-semibold text-ink/60">carried over</span>}</td>
+                    <td className="td sticky left-0 bg-white font-semibold">{r.account}{r.saved && <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-dark">Saved</span>}</td>
                     <td className="td tnum text-right">{r.net === null ? <span className="text-ink/25">–</span> : fmtMoney(r.net)}</td>
                     <td className="td tnum text-right">{fmtMoney(r.prev)}</td>
-                    <td className="td w-36"><input inputMode="decimal" className="field tnum py-1.5 text-right" placeholder="0.00" value={inputs[r.account] ?? ""} onChange={(e) => setInputs((p) => ({ ...p, [r.account]: e.target.value }))} /></td>
+                    <td className="td w-36"><input inputMode="decimal" className="field tnum py-1.5 text-right disabled:bg-ink/5 disabled:text-ink/60" placeholder={locked ? "–" : "0.00"} disabled={locked} value={inputs[r.account] ?? ""} onChange={(e) => setInputs((p) => ({ ...p, [r.account]: e.target.value }))} /></td>
                     <td className={`td tnum text-right font-semibold ${r.diff === null || bad ? "text-danger" : "text-brand-dark"}`} title={r.diff === null ? "Closing not entered yet" : undefined}>{fmtMoney(r.diff === null || bad ? r.shownDiff : 0)}</td>
                     <td className="td tnum text-right font-semibold">{fmtMoney(r.balance)}</td>
                     {COLS.map(([k]) => <td key={k} className="td tnum text-right">{cell(r.sums[k])}</td>)}

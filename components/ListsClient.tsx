@@ -104,7 +104,7 @@ export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
 
         <div className="card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule p-4">
-            <p className="tnum text-sm text-ink/65">{items.length} total · {activeCount} showing in dropdowns · {items.length - activeCount} hidden{loading && " · loading…"}</p>
+            <p className="tnum text-sm text-ink/65">{items.length} Total · {activeCount} Showing in dropdowns · {items.length - activeCount} Hidden{loading && " · Loading…"}</p>
             <div className="relative w-full sm:w-64"><Search className="absolute left-3 top-2.5 h-4 w-4 text-ink/40" /><input className="field pl-9" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           </div>
           <div className="max-h-[70vh] overflow-auto">
