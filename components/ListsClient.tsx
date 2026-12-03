@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Eye, EyeOff, Loader2, Plus, Search, Trash2 } from "lucide-react";
+import { Check, Eye, EyeOff, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import Tabs from "@/components/Tabs";
 
@@ -22,7 +22,11 @@ export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [edit, setEdit] = useState<{ id: number; name: string } | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const L = LISTS[tab];
+  // Only account names can be renamed: the rename also updates every entry and saved closing that uses the old name.
+  const canRename = isAdmin && tab === "accounts";
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -30,7 +34,7 @@ export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
     if (error) setMsg({ ok: false, text: error.message }); else setItems((data ?? []) as Item[]);
     setLoading(false);
   }, [sb, tab]);
-  useEffect(() => { setItems([]); setMsg(null); setQ(""); setText(""); load(); }, [load]);
+  useEffect(() => { setItems([]); setMsg(null); setQ(""); setText(""); setEdit(null); load(); }, [load]);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -57,6 +61,26 @@ export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
     const { error } = await sb.from(tab).delete().eq("id", i.id);
     if (error) return setMsg({ ok: false, text: error.message });
     setItems((p) => p.filter((x) => x.id !== i.id));
+  }
+
+  async function rename(e: React.FormEvent) {
+    e.preventDefault();
+    if (!edit) return;
+    const old = items.find((x) => x.id === edit.id);
+    const name = edit.name.trim();
+    if (!old || name === old.name) return setEdit(null);
+    if (!name) return setMsg({ ok: false, text: "Type the new name." });
+    if (!confirm(`Rename "${old.name}" to "${name}"? Every entry and saved closing under "${old.name}" will move to the new name.`)) return;
+    setRenaming(true);
+    const { error } = await sb.rpc("rename_account", { p_id: edit.id, p_new: name });
+    setRenaming(false);
+    if (error) {
+      const missing = error.code === "PGRST202" || /could not find the function|does not exist/i.test(error.message);
+      return setMsg({ ok: false, text: missing ? "Renaming needs a one-time database update. Run the rename SQL from the chat, then try again." : error.message });
+    }
+    setEdit(null);
+    setMsg({ ok: true, text: `Renamed "${old.name}" to "${name}". Past entries and closings now use the new name.` });
+    load();
   }
 
   const shown = items.filter((i) => i.name.toLowerCase().includes(q.trim().toLowerCase()));
@@ -89,10 +113,19 @@ export default function ListsClient({ isAdmin }: { isAdmin: boolean }) {
               <tbody>
                 {shown.map((i) => (
                   <tr key={i.id} className="transition-colors hover:bg-[#f2f8f4]">
-                    <td className={`td font-semibold ${i.active ? "" : "text-ink/40 line-through"}`}>{i.name}</td>
+                    <td className={`td font-semibold ${i.active ? "" : "text-ink/40 line-through"}`}>
+                      {edit?.id === i.id ? (
+                        <form onSubmit={rename} className="flex items-center gap-1">
+                          <input autoFocus aria-label={`New name for ${i.name}`} className="field py-1.5" value={edit.name} onChange={(e) => setEdit({ id: i.id, name: e.target.value })} onKeyDown={(e) => { if (e.key === "Escape") setEdit(null); }} />
+                          <button aria-label="Save new name" className="rounded-md p-2 text-brand-dark hover:bg-white" disabled={renaming}>{renaming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}</button>
+                          <button type="button" aria-label="Cancel rename" onClick={() => setEdit(null)} className="rounded-md p-2 text-ink/45 hover:bg-white"><X className="h-4 w-4" /></button>
+                        </form>
+                      ) : i.name}
+                    </td>
                     <td className="td"><span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${i.active ? "bg-brand-soft text-brand-dark" : "bg-ink/10 text-ink/60"}`}>{i.active ? "Showing" : "Hidden"}</span></td>
                     <td className="td text-right">
                       <button onClick={() => toggle(i)} className="btn-ghost !px-3 !py-1.5">{i.active ? <><EyeOff className="h-4 w-4" /> Hide</> : <><Eye className="h-4 w-4" /> Show</>}</button>
+                      {canRename && <button aria-label={`Rename ${i.name}`} onClick={() => { setMsg(null); setEdit({ id: i.id, name: i.name }); }} className="ml-1 rounded-md p-2 text-ink/45 hover:bg-white hover:text-ink"><Pencil className="h-4 w-4" /></button>}
                       {isAdmin && <button aria-label={`Delete ${i.name}`} onClick={() => remove(i)} className="ml-1 rounded-md p-2 text-ink/45 hover:bg-white hover:text-danger"><Trash2 className="h-4 w-4" /></button>}
                     </td>
                   </tr>
