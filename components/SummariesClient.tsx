@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { addEntry, emptySums, r2, summaryBalanceOf, type Sums } from "@/lib/closing";
 import { fmtDate, fmtMoney, monthStartISO, todayISO } from "@/lib/format";
 import { METHOD_LABEL, type MethodView } from "@/lib/method";
+import { useStatuses } from "@/lib/useStatuses";
 
 type Group = "method" | "account" | "office" | "day" | "month" | "shift";
 type SumKey = "deposit" | "redeem" | "depositService" | "redeemService" | "withdraw" | "transfer" | "ads" | "other" | "writtenOff" | "outdoorIn" | "outdoorOut";
@@ -53,6 +54,8 @@ export default function SummariesClient({ view, offices, shifts }: { view: Metho
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>({ k: "key", dir: 1 });
+  // Columns follow each status's "Counts As" on the Lists page, not its name.
+  const { kindOf } = useStatuses(view);
 
   useEffect(() => {
     let live = true;
@@ -112,7 +115,7 @@ export default function SummariesClient({ view, offices, shifts }: { view: Metho
   const lines = useMemo(() => {
     const m = new Map<string, Sums>();
     const get = (k: string) => { if (!m.has(k)) m.set(k, emptySums()); return m.get(k)!; };
-    for (const e of raw) addEntry(get(keyOf(group, e)), e);
+    for (const e of raw) addEntry(get(keyOf(group, e)), e, kindOf(e.status, e.method));
     if (group === "account" && showOpening) {
       for (const [a, v] of Object.entries(openMap)) if (Math.abs(v) > 0.005) get(a);
     }
@@ -129,7 +132,7 @@ export default function SummariesClient({ view, offices, shifts }: { view: Metho
       return c * sort.dir * (sort.k === "key" ? dflt : 1);
     });
     return out;
-  }, [raw, group, showOpening, openMap, sort]);
+  }, [raw, group, showOpening, openMap, sort, kindOf]);
 
   const total = useMemo(() => {
     const s = emptySums();

@@ -7,8 +7,9 @@ import { fmtMoney } from "@/lib/format";
 import { currentShift, pkNow } from "@/lib/shift";
 import { METHOD_LABEL, type MethodView } from "@/lib/method";
 import type { EntryType } from "@/lib/types";
+import { useStatuses } from "@/lib/useStatuses";
 
-type Raw = { office: string | null; status: string; amount: number };
+type Raw = { office: string | null; status: string; amount: number; method: string };
 type Filter = { from: string; to: string; shift?: string };
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -33,12 +34,17 @@ function OfficeTable({ view, type, filter, offices, children }: { view: MethodVi
   const [raw, setRaw] = useState<Raw[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
+  // Only statuses that count as Deposit or Redeem (Lists page, "Counts As") are added up here.
+  const { defs, kindOf, ready } = useStatuses(view);
+  const names = useMemo(() => Array.from(new Set(defs.filter((d) => d.kind === "deposit" || d.kind === "redeem").map((d) => d.name))), [defs]);
+  const namesKey = names.join("\u0001");
 
   useEffect(() => {
+    if (!ready) return;
     let live = true;
     setLoading(true); setErr("");
     fetchAll((a, b) => {
-      let q = sb.from("entries").select("office,status,amount").eq("entry_type", type).in("status", ["Deposit", "Redeem"])
+      let q = sb.from("entries").select("office,status,amount,method").eq("entry_type", type).in("status", namesKey.split("\u0001"))
         .gte("entry_date", filter.from).lte("entry_date", filter.to).order("id").range(a, b);
       if (view !== "all") q = q.eq("method", view);
       if (filter.shift) q = q.eq("shift", filter.shift);
@@ -48,9 +54,9 @@ function OfficeTable({ view, type, filter, offices, children }: { view: MethodVi
       .catch((e) => { if (live) setErr(e instanceof Error ? e.message : "Could not load balances."); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [sb, view, type, filter.from, filter.to, filter.shift]);
+  }, [sb, view, type, filter.from, filter.to, filter.shift, ready, namesKey]);
 
-  const { rows, total } = useMemo(() => officeBalances(raw, offices), [raw, offices]);
+  const { rows, total } = useMemo(() => officeBalances(raw, offices, kindOf), [raw, offices, kindOf]);
   const title = type === "main" ? "Main Offices" : "Service Offices";
 
   return (

@@ -5,21 +5,15 @@ import { ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Save, Search, Trash2,
 import { createClient } from "@/lib/supabase/client";
 import { fmtDate, fmtMoney, monthStartISO, parseAmount, todayISO } from "@/lib/format";
 import { currentShift, isPastShift, pkNow } from "@/lib/shift";
-import { STATUSES, type Entry, type EntryType, type Profile } from "@/lib/types";
+import type { Entry, EntryType, Profile } from "@/lib/types";
+import { kindPill, kindTone } from "@/lib/status";
+import { useStatuses } from "@/lib/useStatuses";
 import { METHOD_LABEL, type MethodView } from "@/lib/method";
 
 type Props = { profile: Profile; view: MethodView; offices: string[]; shifts: string[]; allOffices: string[]; serviceOffices: string[]; allServiceOffices: string[]; allShifts: string[]; accounts: string[]; groups: string[]; managers: { id: string; name: string }[] };
 const opt = (list: string[], v: string) => (v && !list.includes(v) ? [...list, v] : list);
 const PAGE = 100;
 
-const pill: Record<string, string> = {
-  Deposit: "bg-brand-soft text-brand-dark",
-  Redeem: "bg-danger/10 text-danger",
-  Opening: "bg-ink/10 text-ink",
-};
-const GREEN = ["Deposit", "Transfer In", "Outdoor In"];
-const RED = ["Redeem", "Withdraw", "Transfer Out", "Ads", "Written Off", "Outdoor Out"];
-const amountColor = (s: string) => (GREEN.includes(s) ? "text-brand-dark" : RED.includes(s) ? "text-danger" : "text-ink");
 
 export default function EntrySheet({ profile, view, offices, shifts, allOffices, serviceOffices, allServiceOffices, allShifts, accounts, groups, managers }: Props) {
   const sb = useMemo(() => createClient(), []);
@@ -28,6 +22,9 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
   const method = view === "all" ? null : view;
   const stripe = view === "stripe";
   const all = view === "all";
+  // Statuses come from the Lists page. Colours follow each status's "Counts As", so renamed ones keep theirs.
+  const st = useStatuses(view);
+  const firstStatus = st.defs.find((d) => d.kind === "deposit" && d.active !== false)?.name ?? st.active[0] ?? "";
   const [type, setType] = useState<EntryType>("main");
   const [f, setF] = useState({ from: monthStartISO(), to: todayISO(), status: "", office: "", shift: "", q: "" });
   const [qInput, setQInput] = useState("");
@@ -43,12 +40,16 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
   const curAll = type === "main" ? allOffices : allServiceOffices;
 
   const blank = () => ({
-    entry_date: pkNow().date, account_name: "", customer_name: "", amount: "", status: "Deposit",
+    entry_date: pkNow().date, account_name: "", customer_name: "", amount: "", status: firstStatus,
     office: curOffices[0] ?? "", shift: currentShift(shifts), manager_id: profile.id, manager_name: profile.full_name, grp: "", remarks: "",
     order_number: "",
   });
   const [form, setForm] = useState(blank);
   const [editing, setEditing] = useState<number | null>(null);
+  // Once the Lists statuses load, swap a status that is not on the list for the first Deposit one.
+  useEffect(() => {
+    if (st.ready && !editing && firstStatus && !st.active.includes(form.status)) setForm((p) => ({ ...p, status: firstStatus }));
+  }, [st.ready, st.active, firstStatus, editing, form.status]);
   const [saving, setSaving] = useState(false);
   const customerRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -171,7 +172,7 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
     ...(!stripe ? [] : [["Order number", (r: Entry) => r.order_number, "td-break text-xs"]] as [string, (r: Entry) => React.ReactNode, string?][]),
     ["Customer name", (r) => r.customer_name, "td-break"],
     ["Amount", (r) => fmtMoney(r.amount), "tnum text-right font-semibold"],
-    ["Status", (r) => <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${pill[r.status] ?? "bg-gold/15 text-[#8a5f0a]"}`}>{r.status}</span>],
+    ["Status", (r) => <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${kindPill(st.kindOf(r.status, r.method))}`}>{r.status}</span>],
     ["Office", (r) => r.office],
     ["Shift", (r) => r.shift],
     ["Manager", (r) => r.manager_name],
@@ -217,7 +218,7 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
           <div className="min-w-0"><label className="lbl">Customer Name</label><input ref={customerRef} className="field" value={form.customer_name} onChange={(e) => set("customer_name", e.target.value)} placeholder="Customer" /></div>
           <div className="min-w-0"><label className="lbl">Amount</label><input inputMode="decimal" className="field tnum" value={form.amount} onChange={(e) => set("amount", e.target.value)} placeholder="0.00" /></div>
           <div className="min-w-0"><label className="lbl">Status</label>
-            <select className="field" value={form.status} onChange={(e) => set("status", e.target.value)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></div>
+            <select className="field" value={form.status} onChange={(e) => set("status", e.target.value)}>{opt(st.active, form.status).map((s) => <option key={s}>{s}</option>)}</select></div>
           <div className="min-w-0"><label className="lbl">Office</label>
             <select className="field" value={form.office} onChange={(e) => set("office", e.target.value)}><option value="">—</option>{opt(curOffices, form.office).map((o) => <option key={o}>{o}</option>)}</select></div>
           <div className="min-w-0"><label className="lbl">Shift</label>
@@ -255,7 +256,7 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
         <div className="grid grid-cols-2 items-end gap-3 border-b border-rule bg-[#fafcfa] p-4 sm:flex sm:flex-wrap">
           <div><label className="lbl">From</label><input type="date" className="field" value={f.from} onChange={(e) => setFilter({ from: e.target.value })} /></div>
           <div><label className="lbl">To</label><input type="date" className="field" value={f.to} onChange={(e) => setFilter({ to: e.target.value })} /></div>
-          <div><label className="lbl">Status</label><select className="field" value={f.status} onChange={(e) => setFilter({ status: e.target.value })}><option value="">All</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></div>
+          <div><label className="lbl">Status</label><select className="field" value={f.status} onChange={(e) => setFilter({ status: e.target.value })}><option value="">All</option>{st.all.map((s) => <option key={s}>{s}</option>)}</select></div>
           <div><label className="lbl">Office</label><select className="field" value={f.office} onChange={(e) => setFilter({ office: e.target.value })}><option value="">All</option>{curAll.map((o) => <option key={o}>{o}</option>)}</select></div>
           <div><label className="lbl">Shift</label><select className="field" value={f.shift} onChange={(e) => setFilter({ shift: e.target.value })}><option value="">All</option>{allShifts.map((o) => <option key={o}>{o}</option>)}</select></div>
           <div className="col-span-2 min-w-0 flex-1 sm:min-w-[220px]"><label className="lbl">Search</label>
@@ -271,7 +272,7 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
               {rows.map((r) => (
                 <tr key={r.id} className={`transition-colors hover:bg-[#f2f8f4] ${r.id === newId ? "row-new" : ""} ${editing === r.id ? "bg-gold/10" : ""}`}>
                   {cols.map(([h, get, cls]) => (
-                    <td key={h} className={`td ${cls ?? ""} ${h === "Amount" ? amountColor(r.status) : ""}`} title={h === "Remarks" || h === "Order number" ? String(get(r) ?? "") : undefined}>{get(r)}</td>
+                    <td key={h} className={`td ${cls ?? ""} ${h === "Amount" ? kindTone(st.kindOf(r.status, r.method)) : ""}`} title={h === "Remarks" || h === "Order number" ? String(get(r) ?? "") : undefined}>{get(r)}</td>
                   ))}
                   <td className="td text-right">
                     {canEdit(r) && (
