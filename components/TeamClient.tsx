@@ -6,7 +6,7 @@ import { createManager, createServiceUser, deleteManager, updateAccess } from "@
 import type { Profile } from "@/lib/types";
 import { allowedMethods, METHOD_LABEL, METHODS, type Method } from "@/lib/method";
 
-export default function TeamClient({ people, meId, services }: { people: Profile[]; meId: string; services: { id: number; name: string }[] }) {
+export default function TeamClient({ people, meId, services, servicesError = "" }: { people: Profile[]; meId: string; services: { id: number; name: string }[]; servicesError?: string }) {
   const [state, action, pending] = useActionState(createManager, null);
   const [sState, sAction, sPending] = useActionState(createServiceUser, null);
   const svcName = (id: number | null) => services.find((s) => s.id === id)?.name;
@@ -54,6 +54,9 @@ export default function TeamClient({ people, meId, services }: { people: Profile
             <option value="" disabled>{services.length ? "Choose a service" : "Add a service first"}</option>
             {services.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
+          {servicesError
+            ? <p className="mt-2 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">Could not load services: {servicesError}</p>
+            : services.length === 0 && <p className="mt-2 text-xs text-ink/55">No services yet. Add one on the <a href="/services" className="font-semibold text-brand-dark underline">Services page</a> first (Service offices in Lists are not services).</p>}
           <label className="lbl mt-3">Contact name</label><input name="name" className="field" required />
           <label className="lbl mt-3">Email</label><input name="email" type="email" className="field" required />
           <label className="lbl mt-3">Password</label><input name="password" type="text" minLength={8} className="field" placeholder="At least 8 characters" required />
