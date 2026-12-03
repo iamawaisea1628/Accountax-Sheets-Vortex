@@ -46,6 +46,18 @@ Stack: Next.js 15, Supabase (login and database), Tailwind, Framer Motion. Hoste
 
 CSV columns: Date, Account Name, Customer Name, Amount, Status, Office, Shift, Manager, Group, Remarks. Dates like `31-Oct-2026` and amounts like `$106.87` or `-$159.22` are understood.
 
+## Chime and Stripe
+
+Accountax keeps two sheets side by side: **Chime** and **Stripe**. The switch in the top bar picks which one every page shows. Admins also get **All**, which shows Chime and Stripe together (read only on the entry sheet, plus a "Method" grouping on Summaries).
+
+- **Team:** when the admin adds a manager, they tick Chime, Stripe or both. The Access chips in the team table change it later. A manager only sees and edits entries of the sheets they were given (the database enforces this too).
+- **Lists:** Chime Lists and Stripe Lists are separate. The same name can exist in both. Stripe also has an Account types list (Stripe, Venmo, Zelle, Apple Pay, Square).
+- **Entry sheet:** Stripe rows have Account Type and Order Number, and no Group. Saving a Stripe order number that is already on the sheet asks first.
+- **Shift closing:** Chime only. Stripe has no shift closing.
+- **Import:** pick the sheet (Chime or Stripe). Stripe CSV columns: Date, Account Name, Account Type, Order Number, Customer Name, Amount, Status, Shift, Office, Manager, Remarks.
+
+The database update for this (the "Stripe SQL") is sent in the chat. Run it once in the Supabase SQL Editor before using this version. Everything already in the app becomes Chime.
+
 ## Who can do what
 
 - **Admin:** sees and edits everything, imports CSV, creates and removes managers.

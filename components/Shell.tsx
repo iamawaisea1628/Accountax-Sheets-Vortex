@@ -6,10 +6,11 @@ import { AnimatePresence, motion } from "framer-motion";
 import { BarChart3, ClipboardCheck, Headset, ListChecks, LogOut, Menu, Table2, Upload, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/types";
+import { METHOD_COOKIE, METHOD_LABEL, type MethodView } from "@/lib/method";
 
-const nav = [
+const nav: { href: string; label: string; icon: typeof Table2; admin: boolean; chime?: boolean }[] = [
   { href: "/entries", label: "Entry sheet", icon: Table2, admin: false },
-  { href: "/closing", label: "Shift closing", icon: ClipboardCheck, admin: false },
+  { href: "/closing", label: "Shift closing", icon: ClipboardCheck, admin: false, chime: true },
   { href: "/summaries", label: "Summaries", icon: BarChart3, admin: false },
   { href: "/services", label: "Services", icon: Headset, admin: false },
   { href: "/lists", label: "Lists", icon: ListChecks, admin: false },
@@ -26,7 +27,7 @@ export const Mark = ({ className = "h-8 w-8" }: { className?: string }) => (
 export const initials = (p: Profile) =>
   (p.full_name || p.email || "?").split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
 
-function Nav({ profile, path, open, mobile, onNavigate }: { profile: Profile; path: string; open: boolean; mobile?: boolean; onNavigate?: () => void }) {
+function Nav({ profile, path, open, mobile, onNavigate, hasChime }: { profile: Profile; path: string; open: boolean; mobile?: boolean; onNavigate?: () => void; hasChime: boolean }) {
   // Labels are hidden until the sidebar is hovered (always = mobile drawer, where they stay visible).
   const t = open ? "opacity-100 transition-opacity duration-150" : "pointer-events-none opacity-0 transition-opacity duration-100";
   return (
@@ -37,7 +38,7 @@ function Nav({ profile, path, open, mobile, onNavigate }: { profile: Profile; pa
       </div>
 
       <nav className="mt-6 space-y-0.5">
-        {nav.filter((n) => !n.admin || profile.role === "admin").map((n) => {
+        {nav.filter((n) => (!n.admin || profile.role === "admin") && (!n.chime || hasChime)).map((n) => {
           const active = path.startsWith(n.href);
           return (
             <Link key={n.href} href={n.href} title={n.label} onClick={onNavigate} aria-current={active ? "page" : undefined} className={`relative flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${active ? "text-white" : "text-white/60 hover:bg-white/5 hover:text-white"}`}>
@@ -107,7 +108,33 @@ export function ProfileMenu({ profile, onSignOut }: { profile: Profile; onSignOu
   );
 }
 
-export default function Shell({ profile, children }: { profile: Profile; children: React.ReactNode }) {
+/** Chime / Stripe / All switch. Every page shows the data of the picked method; All (admins) shows both together. */
+export function MethodSwitch({ view, views }: { view: MethodView; views: MethodView[] }) {
+  const router = useRouter();
+  const [cur, setCur] = useState(view);
+  useEffect(() => setCur(view), [view]);
+  if (views.length < 2) {
+    return <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-dark">{METHOD_LABEL[view]}</span>;
+  }
+  function pick(v: MethodView) {
+    if (v === cur) return;
+    setCur(v);
+    document.cookie = `${METHOD_COOKIE}=${v}; path=/; max-age=31536000; samesite=lax`;
+    router.refresh();
+  }
+  return (
+    <div className="seg" role="group" aria-label="Payment method">
+      {views.map((v) => (
+        <button key={v} onClick={() => pick(v)} aria-pressed={cur === v} className={`seg-btn px-4 ${cur === v ? "!text-white" : ""}`}>
+          {cur === v && <motion.span layoutId="method-pill" className="seg-on" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+          <span className="relative">{METHOD_LABEL[v]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export default function Shell({ profile, view, views, hasChime, children }: { profile: Profile; view: MethodView; views: MethodView[]; hasChime: boolean; children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -134,7 +161,7 @@ export default function Shell({ profile, children }: { profile: Profile; childre
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHover(false); }}
         className={`fixed inset-y-0 left-0 z-40 hidden overflow-hidden bg-ink transition-[width,box-shadow] duration-200 ease-out lg:block ${expanded ? "w-64 shadow-2xl shadow-ink/30" : "w-[4.5rem]"}`}
       >
-        <Nav profile={profile} path={path} open={expanded} onNavigate={() => setLocked(true)} />
+        <Nav profile={profile} path={path} open={expanded} onNavigate={() => setLocked(true)} hasChime={hasChime} />
       </aside>
 
       <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-rule bg-paper/85 px-4 py-2.5 backdrop-blur sm:px-6 lg:pl-[6.5rem] lg:pr-8">
@@ -143,7 +170,10 @@ export default function Shell({ profile, children }: { profile: Profile; childre
           <span className="font-display text-lg font-bold tracking-tight">Accountax</span>
         </div>
         <div className="hidden text-sm font-semibold text-ink/50 lg:block">{current?.label}</div>
-        <ProfileMenu profile={profile} onSignOut={signOut} />
+        <div className="flex items-center gap-3">
+          <MethodSwitch view={view} views={views} />
+          <ProfileMenu profile={profile} onSignOut={signOut} />
+        </div>
       </header>
 
       <AnimatePresence>
@@ -152,7 +182,7 @@ export default function Shell({ profile, children }: { profile: Profile; childre
             <motion.div key="o" className="fixed inset-0 z-40 bg-ink/50 lg:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
             <motion.aside key="d" className="fixed inset-y-0 left-0 z-50 w-64 bg-ink lg:hidden" initial={{ x: -270 }} animate={{ x: 0 }} exit={{ x: -270 }} transition={{ type: "tween", duration: 0.22 }}>
               <button aria-label="Close menu" onClick={() => setOpen(false)} className="absolute right-3 top-4 rounded-lg p-1.5 text-white/70 hover:bg-white/10"><X className="h-5 w-5" /></button>
-              <Nav profile={profile} path={path} open mobile />
+              <Nav profile={profile} path={path} open mobile hasChime={hasChime} />
             </motion.aside>
           </>
         )}

@@ -1,9 +1,13 @@
+import type { Method } from "./method";
+
 export type Role = "admin" | "manager" | "service";
-export type Profile = { id: string; full_name: string; email: string | null; role: Role; service_id: number | null };
+/** methods: which payment methods (Chime, Stripe) this person may open. Empty or missing means Chime only. */
+export type Profile = { id: string; full_name: string; email: string | null; role: Role; service_id: number | null; methods?: string[] | null };
 export type EntryType = "main" | "service";
 
 export type Entry = {
   id: number;
+  method: Method;
   entry_date: string;
   entry_type: EntryType;
   account_name: string;
@@ -16,6 +20,10 @@ export type Entry = {
   manager_name: string | null;
   grp: string | null;
   remarks: string | null;
+  /** Stripe sheet only: Stripe, Venmo, Zelle, Apple Pay, Square… */
+  account_type: string | null;
+  /** Stripe sheet only: the payment's order number, e.g. pi_3Ui… */
+  order_number: string | null;
 };
 
 // Edit this list any time to change the Status dropdown.

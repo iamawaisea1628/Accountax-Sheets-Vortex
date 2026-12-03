@@ -5,6 +5,9 @@
 // hold identical rows (same customer, same amount, same day), so we count copies:
 // if the sheet already has 2 such entries and the file has 3, only the 3rd is new.
 //
+// Stripe rows also carry an order number, which is added to the key when present
+// (Chime keys are unchanged, so earlier Chime imports still match).
+//
 // Each imported row also gets a fingerprint (import_fp) that the database keeps
 // unique, so even a double click or two people importing at once cannot double it.
 
@@ -16,12 +19,15 @@ export type DedupeFields = {
   status: string;
   office: string | null;
   shift: string | null;
+  order_number?: string | null;
 };
 
 const norm = (v: string | null | undefined) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
 export function entryKey(r: DedupeFields) {
-  return [r.entry_date, norm(r.account_name), norm(r.customer_name), Number(r.amount).toFixed(2), norm(r.status), norm(r.office), norm(r.shift)].join("|");
+  const base = [r.entry_date, norm(r.account_name), norm(r.customer_name), Number(r.amount).toFixed(2), norm(r.status), norm(r.office), norm(r.shift)].join("|");
+  const order = norm(r.order_number);
+  return order ? `${base}|order:${order}` : base;
 }
 
 export type Marked<T> = T & { key: string; copy: number; existing: boolean };
