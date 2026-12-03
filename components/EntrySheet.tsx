@@ -198,7 +198,14 @@ export default function EntrySheet({ profile, view, offices, shifts, allOffices,
         </div>
       </div>
 
-      {!all && <form ref={formRef} onSubmit={save} className={`card mt-6 p-4 transition-shadow sm:p-5 ${editing ? "border-gold/70 ring-[3px] ring-gold/25" : ""}`}>
+      {!all && type === "service" && (
+        <div role="note" className="card mt-6 flex flex-wrap items-center gap-3 p-4 text-sm">
+          <span className="rounded-full bg-gold/20 px-3 py-1 text-xs font-bold text-[#8a5f0a]">{METHOD_LABEL[view]} · Service sheet</span>
+          <span className="text-ink/65">Service entries are added by themselves when a Deposit or Redeem is approved on the Payments page.</span>
+          <a href="/payments" className="btn-primary !px-3 !py-1.5">Open Payments</a>
+        </div>
+      )}
+      {!all && type === "main" && <form ref={formRef} onSubmit={save} className={`card mt-6 p-4 transition-shadow sm:p-5 ${editing ? "border-gold/70 ring-[3px] ring-gold/25" : ""}`}>
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <span className={`rounded-full px-3 py-1 text-xs font-bold ${type === "main" ? "bg-brand-soft text-brand-dark" : "bg-gold/20 text-[#8a5f0a]"}`}>{METHOD_LABEL[view]} · {type === "main" ? "Main sheet" : "Service sheet"}</span>
           <span className="text-ink/55">New entries are saved to the {METHOD_LABEL[view]} {type === "main" ? "Main" : "Service"} sheet.</span>

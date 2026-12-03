@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { BarChart3, Scale, ClipboardCheck, Headset, ListChecks, LogOut, Menu, Table2, Upload, Users, X } from "lucide-react";
+import { ArrowDownUp, BarChart3, Scale, ClipboardCheck, Headset, ListChecks, LogOut, Menu, Table2, Upload, Users, Wallet, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/types";
 import { METHOD_COOKIE, METHOD_LABEL, type MethodView } from "@/lib/method";
@@ -14,6 +14,8 @@ const nav: { href: string; label: string; icon: typeof Table2; admin: boolean; c
   { href: "/closing", label: "Shift closing", icon: ClipboardCheck, admin: false, chime: true },
   { href: "/summaries", label: "Summaries", icon: BarChart3, admin: false },
   { href: "/balances", label: "Balances", icon: Scale, admin: false },
+  { href: "/payments", label: "Payments", icon: ArrowDownUp, admin: false },
+  { href: "/withdraws", label: "Withdraws", icon: Wallet, admin: false },
   { href: "/services", label: "Services", icon: Headset, admin: false },
   { href: "/lists", label: "Lists", icon: ListChecks, admin: false },
   { href: "/import", label: "Imports", icon: Upload, admin: true },
@@ -136,6 +138,55 @@ export function MethodSwitch({ view, views }: { view: MethodView; views: MethodV
   );
 }
 
+const boxes = [
+  { href: "/entries", label: "Entries", icon: Table2, key: "" },
+  { href: "/payments", label: "Payments", icon: ArrowDownUp, key: "payments" },
+  { href: "/withdraws", label: "Withdraws", icon: Wallet, key: "withdraws" },
+] as const;
+
+/** Pending Payments and Withdraws, for the badges on the top boxes. Refreshes on every page change and each minute. */
+function usePendingCounts(path: string) {
+  const [counts, setCounts] = useState({ payments: 0, withdraws: 0 });
+  useEffect(() => {
+    const sb = createClient();
+    let live = true;
+    const load = async () => {
+      const [p, w] = await Promise.all([
+        sb.from("service_payments").select("id", { count: "exact", head: true }).eq("status", "pending"),
+        sb.from("withdrawals").select("id", { count: "exact", head: true }).in("status", ["pending", "approved", "partial"]),
+      ]);
+      if (live) setCounts({ payments: p.error ? 0 : p.count ?? 0, withdraws: w.error ? 0 : w.count ?? 0 });
+    };
+    load();
+    const t = setInterval(load, 60_000);
+    const onChange = () => load();
+    window.addEventListener("ax:pending-changed", onChange);
+    return () => { live = false; clearInterval(t); window.removeEventListener("ax:pending-changed", onChange); };
+  }, [path]);
+  return counts;
+}
+
+/** Entries / Payments / Withdraws boxes in the top bar. */
+function TopBoxes({ path, className = "" }: { path: string; className?: string }) {
+  const counts = usePendingCounts(path);
+  return (
+    <nav aria-label="Sections" className={`grid grid-cols-3 gap-2 ${className}`}>
+      {boxes.map((b) => {
+        const active = path.startsWith(b.href);
+        const n = b.key ? counts[b.key] : 0;
+        return (
+          <Link key={b.href} href={b.href} aria-current={active ? "page" : undefined}
+            className={`relative flex min-w-0 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 lg:min-w-[8.5rem] ${active ? "border-transparent bg-gradient-to-br from-[#1ccb98] to-[#0a6c62] text-white shadow-md shadow-brand/30" : "border-rule bg-white text-ink/75 hover:border-brand/40 hover:text-brand-dark"}`}>
+            <b.icon className="h-4 w-4 shrink-0" />
+            <span className="truncate">{b.label}</span>
+            {n > 0 && <span className="tnum rounded-full bg-gold px-1.5 py-0.5 text-[11px] font-bold leading-none text-white" aria-label={`${n} pending`}>{n}</span>}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 export default function Shell({ profile, view, views, hasChime, children }: { profile: Profile; view: MethodView; views: MethodView[]; hasChime: boolean; children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
@@ -144,7 +195,6 @@ export default function Shell({ profile, view, views, hasChime, children }: { pr
   const [hover, setHover] = useState(false);
   const [locked, setLocked] = useState(false);
   const expanded = hover && !locked;
-  const current = nav.find((n) => path.startsWith(n.href));
   useEffect(() => setOpen(false), [path]);
 
   async function signOut() {
@@ -171,7 +221,7 @@ export default function Shell({ profile, view, views, hasChime, children }: { pr
           <button aria-label="Open menu" onClick={() => setOpen(true)} className="rounded-lg p-2 transition-colors hover:bg-white"><Menu className="h-5 w-5" /></button>
           <span className="hidden font-display text-lg font-bold tracking-tight min-[400px]:inline">Accountax</span>
         </div>
-        <div className="hidden text-sm font-semibold text-ink/50 lg:block">{current?.label}</div>
+        <TopBoxes path={path} className="hidden md:grid" />
         <div className="flex items-center gap-3">
           <MethodSwitch view={view} views={views} />
           <ProfileMenu profile={profile} onSignOut={signOut} />
@@ -189,6 +239,8 @@ export default function Shell({ profile, view, views, hasChime, children }: { pr
           </>
         )}
       </AnimatePresence>
+
+      <div className="border-b border-rule bg-paper px-4 py-2 sm:px-6 md:hidden"><TopBoxes path={path} /></div>
 
       <main className="w-full px-4 pb-12 pt-6 sm:px-6 lg:pl-[6.5rem] lg:pr-8">{children}<TableLabels /></main>
     </div>
