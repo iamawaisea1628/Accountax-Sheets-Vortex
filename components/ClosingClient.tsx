@@ -92,7 +92,10 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
     const balance = balanceOf(r.sums);
     const closing = parseAmount(inputs[r.account]);
     const net = closing === null && r.sums.unconfirmed === 0 ? null : r2((closing ?? 0) + r.sums.unconfirmed);
-    return { ...r, balance, closing, net, diff: closing === null ? null : differenceOf(closing, r.prev, balance) };
+    const diff = closing === null ? null : differenceOf(closing, r.prev, balance);
+    // Until a closing is typed, show how far off an empty (0) closing would be, so the gap is visible in red.
+    const shownDiff = diff ?? differenceOf(0, r.prev, balance);
+    return { ...r, balance, closing, net, diff, shownDiff };
   });
   const entered = calc.filter((r) => r.closing !== null);
   const totalBalance = r2(calc.reduce((s, r) => s + r.balance, 0));
@@ -167,7 +170,7 @@ export default function ClosingClient({ profile, shifts }: { profile: Profile; s
                     <td className="td tnum text-right">{r.net === null ? <span className="text-ink/25">–</span> : fmtMoney(r.net)}</td>
                     <td className="td tnum text-right">{fmtMoney(r.prev)}</td>
                     <td className="td w-36"><input inputMode="decimal" className="field tnum py-1.5 text-right" placeholder="0.00" value={inputs[r.account] ?? ""} onChange={(e) => setInputs((p) => ({ ...p, [r.account]: e.target.value }))} /></td>
-                    <td className={`td tnum text-right font-semibold ${r.diff === null ? "text-ink/25" : bad ? "text-danger" : "text-brand-dark"}`}>{r.diff === null ? "–" : fmtMoney(r.diff)}</td>
+                    <td className={`td tnum text-right font-semibold ${r.diff === null || bad ? "text-danger" : "text-brand-dark"}`} title={r.diff === null ? "Closing not entered yet" : undefined}>{fmtMoney(r.diff === null || bad ? r.shownDiff : 0)}</td>
                     <td className="td tnum text-right font-semibold">{fmtMoney(r.balance)}</td>
                     {COLS.map(([k]) => <td key={k} className="td tnum text-right">{cell(r.sums[k])}</td>)}
                   </tr>
